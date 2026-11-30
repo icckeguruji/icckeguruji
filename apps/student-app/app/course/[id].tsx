@@ -510,23 +510,35 @@ export default function CourseDetailsScreen() {
       Alert.alert('Required', 'Please enter notes title');
       return;
     }
-    const className = academicService.getClassNameFromCourse(currentCourse);
-    const newMat = await academicService.addStudyMaterial({
-      subject_id: selectedSubject?.id,
-      chapter_id: selectedChapter.id,
-      class_name: className,
-      title: formTitle.trim(),
-      title_hi: formTitleHi.trim() || formTitle.trim(),
-      description: formDesc.trim(),
-      file_path: formPdfUri || 'bseb/class10/uploaded_notes.pdf',
-      file_size_bytes: 2500000,
-      material_type: 'chapter_notes',
-      is_free: true,
-    });
-    setStudyMaterials((prev) => [newMat, ...prev]);
-    setModalType('none');
-    resetForm();
-    Alert.alert('Success', 'PDF Notes uploaded and linked to this chapter!');
+    try {
+      const className = academicService.getClassNameFromCourse(currentCourse);
+      let resolvedFilePath = 'bseb/class10/uploaded_notes.pdf';
+      if (formPdfUri) {
+        resolvedFilePath = await academicService.uploadPdfFile(
+          formPdfUri,
+          formPdfName || `${formTitle.trim()}.pdf`,
+          selectedChapter.id
+        );
+      }
+      const newMat = await academicService.addStudyMaterial({
+        subject_id: selectedSubject?.id,
+        chapter_id: selectedChapter.id,
+        class_name: className,
+        title: formTitle.trim(),
+        title_hi: formTitleHi.trim() || formTitle.trim(),
+        description: formDesc.trim(),
+        file_path: resolvedFilePath,
+        file_size_bytes: 2500000,
+        material_type: 'chapter_notes',
+        is_free: true,
+      });
+      setStudyMaterials((prev) => [newMat, ...prev]);
+      setModalType('none');
+      resetForm();
+      Alert.alert('Success', 'PDF Notes uploaded and linked to this chapter!');
+    } catch (e: any) {
+      Alert.alert('Upload Error', e?.message || 'Could not upload PDF notes.');
+    }
   };
 
   const resetForm = () => {

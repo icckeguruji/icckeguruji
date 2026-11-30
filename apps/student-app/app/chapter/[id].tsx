@@ -292,13 +292,21 @@ export default function ChapterContentScreen() {
     }
     setSubmitting(true);
     try {
+      let resolvedFilePath = 'notes/sample.pdf';
+      if (formPdfUri) {
+        resolvedFilePath = await academicService.uploadPdfFile(
+          formPdfUri,
+          formPdfName || `${formTitle.trim()}.pdf`,
+          id || 'chapter'
+        );
+      }
       await academicService.addStudyMaterial({
         subject_id: subjectId || chapter?.subject_id,
         chapter_id: id,
         title: formTitle.trim(),
         title_hi: formTitleHi.trim() || formTitle.trim(),
         description: formDesc.trim(),
-        file_path: formPdfUri || 'notes/sample.pdf',
+        file_path: resolvedFilePath,
         file_size_bytes: 2500000,
         material_type: 'chapter_notes',
         is_free: true,

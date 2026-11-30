@@ -554,8 +554,13 @@ export default function StudentLiveScreen() {
 
                 <View style={styles.metaRow}>
                   <Text style={styles.timeText}>🕒 {formatIST(item.scheduled_at)}</Text>
+                  {(item as any).class_name ? (
+                    <Text style={[styles.timeText, { color: '#2563EB' }]}>
+                      🎓 {(item as any).class_name}
+                    </Text>
+                  ) : null}
                   {item.description ? (
-                    <Text style={styles.streamDescText} numberOfLines={1}>
+                    <Text style={styles.streamDescText} numberOfLines={2}>
                       {item.description}
                     </Text>
                   ) : null}

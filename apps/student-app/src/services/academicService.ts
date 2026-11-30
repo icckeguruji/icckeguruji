@@ -10,8 +10,30 @@ import {
   LIVE_SUPABASE_ANON_KEY,
 } from '../lib/supabase';
 import * as SecureStore from 'expo-secure-store';
+import * as FileSystem from 'expo-file-system';
 import { Platform } from 'react-native';
 import { Course, LiveClass, StudyMaterial, UserProfile } from '@icc/shared-types';
+
+function base64ToUint8Array(base64: string): Uint8Array {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const clean = base64.replace(/[^A-Za-z0-9+/=]/g, '');
+  const len = clean.length;
+  let bufferLength = (len * 3) / 4;
+  if (clean[len - 1] === '=') bufferLength--;
+  if (clean[len - 2] === '=') bufferLength--;
+  const bytes = new Uint8Array(bufferLength);
+  let p = 0;
+  for (let i = 0; i < len; i += 4) {
+    const e1 = chars.indexOf(clean[i]);
+    const e2 = chars.indexOf(clean[i + 1]);
+    const e3 = chars.indexOf(clean[i + 2]);
+    const e4 = chars.indexOf(clean[i + 3]);
+    bytes[p++] = (e1 << 2) | (e2 >> 4);
+    if (e3 !== 64 && e3 !== -1) bytes[p++] = ((e2 & 15) << 4) | (e3 >> 2);
+    if (e4 !== 64 && e4 !== -1) bytes[p++] = ((e3 & 3) << 6) | (e4 & 63);
+  }
+  return bytes;
+}
 
 // Direct Supabase REST fetcher with static anon key — guarantees zero-cache live parity and bypasses expired sessions
 async function fetchDirectRest<T>(endpoint: string, options: RequestInit = {}): Promise<T | null> {
@@ -1991,6 +2013,113 @@ class AcademicRepository {
       return list.filter((m) => m.chapter_id === chapterId);
     }
     return list;
+  }
+
+  /**
+   * Fetch a single study material by exact ID without ever falling back to another material.
+   */
+  async getStudyMaterialById(id: string): Promise<StudyMaterial | null> {
+    if (!id) return null;
+    await this.ensureLoaded();
+
+    if (isSupabaseConfigured && isValidUUID(id)) {
+      try {
+        const { data, error } = await supabase
+          .from('study_materials')
+          .select('*')
+          .eq('id', id)
+          .maybeSingle();
+        if (!error && data && !this.isDeleted(data.id)) {
+          this.materials = [data, ...this.materials.filter((m) => m.id !== data.id)];
+          this.persist('icc_study_materials', this.materials).catch(() => {});
+          return data;
+        }
+      } catch (e) {
+        console.warn('getStudyMaterialById Supabase error:', e);
+      }
+
+      const direct = await fetchDirectRest<StudyMaterial[]>(
+        `study_materials?select=*&id=eq.${encodeURIComponent(id)}&limit=1`
+      );
+      if (Array.isArray(direct) && direct[0] && !this.isDeleted(direct[0].id)) {
+        const item = direct[0];
+        this.materials = [item, ...this.materials.filter((m) => m.id !== item.id)];
+        this.persist('icc_study_materials', this.materials).catch(() => {});
+        return item;
+      }
+    }
+
+    const cached = this.materials.find((m) => m.id === id && !this.isDeleted(m.id));
+    if (cached) return cached;
+
+    // Refresh full list once in case it was added recently
+    const all = await this.getStudyMaterials();
+    return all.find((m) => m.id === id) || null;
+  }
+
+  /**
+   * Upload a picked local PDF file to Supabase Storage (with persistent local fallback)
+   * so every uploaded PDF has a real, viewable file_path.
+   */
+  async uploadPdfFile(localUri: string, fileName: string, folder = 'notes'): Promise<string> {
+    if (!localUri) throw new Error('No PDF file selected.');
+    if (localUri.startsWith('http://') || localUri.startsWith('https://')) {
+      return localUri;
+    }
+
+    const cleanName = (fileName || 'document.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const safePath = `${folder}/${Date.now()}_${cleanName}`;
+
+    // Always copy to persistent documentDirectory on native so cache eviction never loses the PDF
+    let persistentUri = localUri;
+    if (Platform.OS !== 'web' && FileSystem.documentDirectory) {
+      try {
+        const pdfDir = `${FileSystem.documentDirectory}pdfs/`;
+        await FileSystem.makeDirectoryAsync(pdfDir, { intermediates: true });
+        const destUri = `${pdfDir}${Date.now()}_${cleanName}`;
+        await FileSystem.copyAsync({ from: localUri, to: destUri });
+        persistentUri = destUri;
+      } catch (copyErr) {
+        console.warn('Local PDF copy fallback warning:', copyErr);
+      }
+    }
+
+    if (isSupabaseConfigured && Platform.OS !== 'web') {
+      try {
+        const base64 = await FileSystem.readAsStringAsync(persistentUri, {
+          encoding: FileSystem.EncodingType.Base64,
+        });
+        const bytes = base64ToUint8Array(base64);
+        const { error: upErr } = await supabase.storage
+          .from('study-materials')
+          .upload(safePath, bytes, {
+            contentType: 'application/pdf',
+            upsert: true,
+          });
+        if (!upErr) {
+          // Try long-lived signed URL first (works for private buckets), then public URL
+          const { data: signedData } = await supabase.storage
+            .from('study-materials')
+            .createSignedUrl(safePath, 60 * 60 * 24 * 365);
+          if (signedData?.signedUrl) {
+            return signedData.signedUrl;
+          }
+          const { data: pubData } = supabase.storage
+            .from('study-materials')
+            .getPublicUrl(safePath);
+          if (pubData?.publicUrl) {
+            return pubData.publicUrl;
+          }
+          return safePath;
+        } else {
+          console.warn('Supabase storage upload error:', upErr.message);
+        }
+      } catch (e) {
+        console.warn('uploadPdfFile cloud upload error:', e);
+      }
+    }
+
+    return persistentUri;
   }
 
   async addStudyMaterial(data: Partial<StudyMaterial> & { class_name?: string }): Promise<StudyMaterial> {

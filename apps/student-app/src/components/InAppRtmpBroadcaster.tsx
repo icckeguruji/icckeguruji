@@ -9,13 +9,24 @@ import {
   requireNativeComponent,
   UIManager,
 } from 'react-native';
-import { Radio, RefreshCw, Mic, MicOff, Square, Video } from 'lucide-react-native';
+import {
+  Radio,
+  SwitchCamera,
+  RotateCw,
+  Minimize2,
+  Maximize2,
+  Mic,
+  MicOff,
+  Square,
+  Video,
+} from 'lucide-react-native';
 
 interface NativeBroadcasterProps {
   style?: any;
   rtmpUrl: string;
   streaming: boolean;
   cameraFacing: 'front' | 'back';
+  orientation: 'portrait' | 'landscape';
   muted: boolean;
   onStreamStatus?: (event: { nativeEvent: { status: string; message: string } }) => void;
 }
@@ -27,12 +38,18 @@ const NativeBroadcaster =
 
 interface InAppRtmpBroadcasterProps {
   rtmpUrl: string;
+  orientation?: 'portrait' | 'landscape';
+  isFullscreen?: boolean;
+  onToggleOrientation?: () => void;
   onLiveStarted?: () => void;
   onLiveStopped?: () => void;
 }
 
 export function InAppRtmpBroadcaster({
   rtmpUrl,
+  orientation = 'portrait',
+  isFullscreen = false,
+  onToggleOrientation,
   onLiveStarted,
   onLiveStopped,
 }: InAppRtmpBroadcasterProps) {
@@ -91,15 +108,18 @@ export function InAppRtmpBroadcaster({
     );
   }
 
+  const isLandscapeFull = isFullscreen || orientation === 'landscape';
+
   return (
-    <View style={styles.container}>
-      <View style={styles.cameraBox}>
+    <View style={[styles.container, isLandscapeFull && styles.containerFullscreen]}>
+      <View style={[styles.cameraBox, isLandscapeFull && styles.cameraBoxFullscreen]}>
         {NativeBroadcaster ? (
           <NativeBroadcaster
             style={StyleSheet.absoluteFill}
             rtmpUrl={rtmpUrl}
             streaming={streaming}
             cameraFacing={cameraFacing}
+            orientation={orientation}
             muted={muted}
             onStreamStatus={(e) => {
               const st = e?.nativeEvent?.status;
@@ -126,6 +146,7 @@ export function InAppRtmpBroadcaster({
           </View>
         )}
 
+        {/* Top-left live status badge */}
         <View style={styles.statusOverlay}>
           <View
             style={[
@@ -142,23 +163,59 @@ export function InAppRtmpBroadcaster({
           />
           <Text style={styles.statusOverlayText}>{statusMsg}</Text>
         </View>
+
+        {/* Top-right quick Rotate / Fullscreen toggle */}
+        {onToggleOrientation && (
+          <TouchableOpacity
+            style={styles.topRightRotateBtn}
+            onPress={onToggleOrientation}
+            activeOpacity={0.8}
+          >
+            {isLandscapeFull ? (
+              <Minimize2 size={15} color="#FFFFFF" />
+            ) : (
+              <Maximize2 size={15} color="#FFFFFF" />
+            )}
+            <Text style={styles.statusOverlayText}>
+              {isLandscapeFull ? 'Portrait' : 'Landscape Full'}
+            </Text>
+          </TouchableOpacity>
+        )}
       </View>
 
-      <View style={styles.controlsRow}>
+      <View style={[styles.controlsRow, isLandscapeFull && styles.controlsRowFullscreen]}>
         <TouchableOpacity
           style={styles.ctrlBtn}
           onPress={() => setCameraFacing((prev) => (prev === 'back' ? 'front' : 'back'))}
+          activeOpacity={0.8}
         >
-          <RefreshCw size={16} color="#FFFFFF" />
-          <Text style={styles.ctrlText}>Flip</Text>
+          <SwitchCamera size={16} color="#FFFFFF" />
+          <Text style={styles.ctrlText}>{cameraFacing === 'back' ? 'Back' : 'Front'}</Text>
         </TouchableOpacity>
+
+        {onToggleOrientation && (
+          <TouchableOpacity
+            style={[
+              styles.ctrlBtn,
+              orientation === 'landscape' && { backgroundColor: '#2563EB' },
+            ]}
+            onPress={onToggleOrientation}
+            activeOpacity={0.8}
+          >
+            <RotateCw size={16} color="#FFFFFF" />
+            <Text style={styles.ctrlText}>
+              {orientation === 'landscape' ? 'Portrait' : 'Landscape'}
+            </Text>
+          </TouchableOpacity>
+        )}
 
         <TouchableOpacity
           style={[styles.ctrlBtn, muted && { backgroundColor: '#B45309' }]}
           onPress={() => setMuted((prev) => !prev)}
+          activeOpacity={0.8}
         >
           {muted ? <MicOff size={16} color="#FFFFFF" /> : <Mic size={16} color="#FFFFFF" />}
-          <Text style={styles.ctrlText}>{muted ? 'Muted' : 'Mic On'}</Text>
+          <Text style={styles.ctrlText}>{muted ? 'Muted' : 'Mic'}</Text>
         </TouchableOpacity>
 
         {!streaming ? (
@@ -169,9 +226,10 @@ export function InAppRtmpBroadcaster({
               setStatusMsg('Starting Camera Live...');
               setStreaming(true);
             }}
+            activeOpacity={0.85}
           >
             <Radio size={16} color="#FFFFFF" />
-            <Text style={styles.goLiveText}>Start Camera Live</Text>
+            <Text style={styles.goLiveText}>Start Live</Text>
           </TouchableOpacity>
         ) : (
           <TouchableOpacity
@@ -179,10 +237,13 @@ export function InAppRtmpBroadcaster({
             onPress={() => {
               setStreaming(false);
               setStreamState('idle');
+              setStatusMsg('Ending Live...');
+              onLiveStopped?.();
             }}
+            activeOpacity={0.85}
           >
             <Square size={15} color="#FFFFFF" fill="#FFFFFF" />
-            <Text style={styles.goLiveText}>Stop Live</Text>
+            <Text style={styles.goLiveText}>End Live</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -198,22 +259,44 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#1E293B',
   },
+  containerFullscreen: {
+    flex: 1,
+    borderRadius: 0,
+    borderWidth: 0,
+    backgroundColor: '#000000',
+  },
   cameraBox: {
     width: '100%',
-    height: 240,
+    height: 260,
     backgroundColor: '#000000',
     position: 'relative',
   },
+  cameraBoxFullscreen: {
+    flex: 1,
+    height: '100%',
+  },
   statusOverlay: {
     position: 'absolute',
-    top: 10,
-    left: 10,
+    top: 12,
+    left: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     backgroundColor: 'rgba(15, 23, 42, 0.8)',
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  topRightRotateBtn: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(15, 23, 42, 0.8)',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderRadius: 999,
   },
   statusDot: {
@@ -232,6 +315,16 @@ const styles = StyleSheet.create({
     gap: 8,
     padding: 10,
     backgroundColor: '#0F172A',
+  },
+  controlsRowFullscreen: {
+    position: 'absolute',
+    bottom: 16,
+    left: 16,
+    right: 16,
+    borderRadius: 14,
+    backgroundColor: 'rgba(15, 23, 42, 0.82)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
   },
   ctrlBtn: {
     flexDirection: 'row',

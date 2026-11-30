@@ -323,13 +323,22 @@ export default function StudentNotesScreen() {
       const subName = selectedSubSubject?.name || selectedSubject?.name || 'Science';
       const chapName = selectedChapter?.title || 'Chapter Notes';
 
+      let resolvedFilePath = 'bseb/class10/notes.pdf';
+      if (pickedFile?.uri) {
+        resolvedFilePath = await academicService.uploadPdfFile(
+          pickedFile.uri,
+          pickedFile.name || `${noteForm.title.trim()}.pdf`,
+          selectedChapter?.id || 'notes'
+        );
+      }
+
       const newMat = await academicService.addStudyMaterial({
         title: noteForm.title.trim(),
         title_hi: noteForm.title_hi.trim() || noteForm.title.trim(),
         description:
           noteForm.description.trim() ||
           `${selectedClass} • ${subName} • ${chapName}`,
-        file_path: pickedFile?.uri || 'bseb/class10/notes.pdf',
+        file_path: resolvedFilePath,
         file_size_bytes: pickedFile?.size || 2400000,
         material_type: noteForm.material_type,
         is_free: noteForm.is_free,

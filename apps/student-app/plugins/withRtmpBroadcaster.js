@@ -16,6 +16,7 @@ import android.widget.FrameLayout
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactContext
 import com.facebook.react.uimanager.events.RCTEventEmitter
+import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.rtmp.utils.ConnectCheckerRtmp
 import com.pedro.rtplibrary.rtmp.RtmpCamera2
 import com.pedro.rtplibrary.view.OpenGlView
@@ -26,6 +27,7 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
   private var targetRtmpUrl: String = ""
   private var wantStreaming: Boolean = false
   private var currentFacing: String = "back"
+  private var targetOrientation: String = "portrait"
   private var isMuted: Boolean = false
   private var surfaceReady: Boolean = false
 
@@ -64,8 +66,29 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
     if (next != currentFacing) {
       currentFacing = next
       try {
-        rtmpCamera.switchCamera()
+        if (rtmpCamera.isOnPreview || rtmpCamera.isStreaming) {
+          rtmpCamera.switchCamera()
+        }
       } catch (_: Exception) {}
+    }
+  }
+
+  fun setOrientation(orientation: String?) {
+    val next = orientation ?: "portrait"
+    if (next != targetOrientation) {
+      targetOrientation = next
+      // Restart preview after layout settles so camera aspect/rotation matches landscape or portrait
+      if (surfaceReady && rtmpCamera.isOnPreview && !rtmpCamera.isStreaming) {
+        postDelayed({
+          try {
+            if (rtmpCamera.isOnPreview && !rtmpCamera.isStreaming) {
+              rtmpCamera.stopPreview()
+              val facing = if (currentFacing == "front") CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
+              rtmpCamera.startPreview(facing)
+            }
+          } catch (_: Exception) {}
+        }, 180)
+      }
     }
   }
 
@@ -84,7 +107,8 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
     if (rtmpCamera.isStreaming) return
     try {
       val audioOk = rtmpCamera.prepareAudio()
-      val videoOk = rtmpCamera.prepareVideo()
+      val rotation = CameraHelper.getCameraOrientation(context)
+      val videoOk = rtmpCamera.prepareVideo(1280, 720, 30, 2500 * 1024, rotation) || rtmpCamera.prepareVideo()
       if (audioOk && videoOk) {
         if (isMuted) rtmpCamera.disableAudio()
         rtmpCamera.startStream(targetRtmpUrl)
@@ -110,7 +134,8 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
     surfaceReady = true
     try {
       if (!rtmpCamera.isOnPreview) {
-        rtmpCamera.startPreview()
+        val facing = if (currentFacing == "front") CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
+        rtmpCamera.startPreview(facing)
       }
       if (wantStreaming && !rtmpCamera.isStreaming) {
         startBroadcast()
@@ -182,6 +207,11 @@ class IccRtmpBroadcasterViewManager : SimpleViewManager<IccRtmpBroadcasterView>(
   @ReactProp(name = "cameraFacing")
   fun setCameraFacing(view: IccRtmpBroadcasterView, facing: String?) {
     view.setCameraFacing(facing)
+  }
+
+  @ReactProp(name = "orientation")
+  fun setOrientation(view: IccRtmpBroadcasterView, orientation: String?) {
+    view.setOrientation(orientation)
   }
 
   @ReactProp(name = "muted", defaultBoolean = false)

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -13,16 +13,19 @@ import {
   AppState,
   Image,
   Platform,
+  StatusBar,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import * as ImagePicker from 'expo-image-picker';
-import { ArrowLeft, Radio, Youtube, Copy, Play, Square, RefreshCw, CheckCircle2, Image as ImageIcon } from 'lucide-react-native';
+import * as ScreenOrientation from 'expo-screen-orientation';
+import { ArrowLeft, Radio, Youtube, Copy, Calendar, Clock, RefreshCw, CheckCircle2, Image as ImageIcon } from 'lucide-react-native';
 import { academicService, AcademicSubject, AcademicChapter } from '../../src/services/academicService';
 import { Course } from '@icc/shared-types';
 import { useAppTheme } from '../../src/hooks/useAppTheme';
 import { InAppRtmpBroadcaster } from '../../src/components/InAppRtmpBroadcaster';
+import { DateTimePickerModal } from '../../src/components/DateTimePickerModal';
 
 const API_BASE = 'https://icconline.vercel.app';
 const YT_TOKEN_STORAGE_KEY = 'icc_yt_oauth_token_b64';
@@ -56,7 +59,12 @@ export default function AdminGoLiveScreen() {
   const [thumbnailUrl, setThumbnailUrl] = useState('');
   const [thumbnailBase64, setThumbnailBase64] = useState<string | null>(null);
   const [thumbnailMimeType, setThumbnailMimeType] = useState<string>('image/jpeg');
+  const [scheduleMode, setScheduleMode] = useState<'now' | 'later'>('now');
+  const [scheduledDate, setScheduledDate] = useState<Date>(() => new Date(Date.now() + 60_000));
+  const [scheduledDisplay, setScheduledDisplay] = useState<string>('Select Date & Time');
+  const [isDateTimePickerOpen, setIsDateTimePickerOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const transitionInFlightRef = useRef<string | null>(null);
 
   const [activeBroadcast, setActiveBroadcast] = useState<{
     videoId: string;
@@ -66,6 +74,33 @@ export default function AdminGoLiveScreen() {
     liveClassId?: string;
     state: 'ready' | 'live' | 'complete';
   } | null>(null);
+  const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('portrait');
+
+  const isLandscapeFullscreen = orientation === 'landscape' && Boolean(activeBroadcast);
+
+  const handleToggleOrientation = useCallback(async () => {
+    const next = orientation === 'portrait' ? 'landscape' : 'portrait';
+    setOrientation(next);
+    if (Platform.OS !== 'web') {
+      try {
+        await ScreenOrientation.lockAsync(
+          next === 'landscape'
+            ? ScreenOrientation.OrientationLock.LANDSCAPE
+            : ScreenOrientation.OrientationLock.PORTRAIT_UP
+        );
+      } catch (e) {
+        console.warn('ScreenOrientation lock error:', e);
+      }
+    }
+  }, [orientation]);
+
+  useEffect(() => {
+    return () => {
+      if (Platform.OS !== 'web') {
+        ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+      }
+    };
+  }, []);
 
   const saveTokenLocally = async (tok: string) => {
     setStoredYtToken(tok);
@@ -212,15 +247,25 @@ export default function AdminGoLiveScreen() {
       if (tok) headers['x-icc-yt-token'] = tok;
 
       const trimmedThumb = thumbnailUrl.trim();
+      const targetScheduledIso =
+        scheduleMode === 'later'
+          ? scheduledDate.toISOString()
+          : new Date(Date.now() + 60_000).toISOString();
+      const resolvedClassLabel =
+        selectedCourse?.class_name || (selectedClass !== 'All' ? selectedClass : 'Class 10');
+      const richDescription =
+        description.trim() ||
+        `${resolvedClassLabel} • ${selectedCourse?.title || 'ICC'} • ${selectedSubject?.name || 'Subject'} • ${selectedChapter?.title || 'Live Class'}`;
+
       const res = await fetch(`${API_BASE}/api/youtube/broadcast`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
           action: 'create',
           title: title.trim(),
-          description: description.trim() || `${selectedCourse?.title || 'ICC'} • ${selectedSubject?.name || ''}`,
+          description: richDescription,
           visibility,
-          scheduledAt: new Date(Date.now() + 60_000).toISOString(),
+          scheduledAt: targetScheduledIso,
           thumbnailUrl: trimmedThumb.startsWith('http') ? trimmedThumb : undefined,
           thumbnailBase64: thumbnailBase64 || undefined,
           thumbnailMimeType,
@@ -241,13 +286,13 @@ export default function AdminGoLiveScreen() {
         course_id: selectedCourse?.id,
         subject_id: selectedSubject?.id,
         chapter_id: selectedChapter?.id,
-        class_name: selectedCourse?.class_name || (selectedClass !== 'All' ? selectedClass : 'Class 10'),
+        class_name: resolvedClassLabel,
         title: title.trim(),
         title_hi: title.trim(),
-        description: description.trim(),
+        description: richDescription,
         youtube_video_id: data.videoId,
         thumbnail_url: persistedThumbUrl,
-        scheduled_at: new Date().toISOString(),
+        scheduled_at: targetScheduledIso,
         duration_minutes: 60,
         status: 'scheduled',
       } as any);
@@ -276,6 +321,10 @@ export default function AdminGoLiveScreen() {
   const handleTransition = async (nextStatus: 'live' | 'complete') => {
     if (!activeBroadcast) return;
     if (activeBroadcast.state === nextStatus) return;
+    const key = `${activeBroadcast.videoId}:${nextStatus}`;
+    if (transitionInFlightRef.current === key) return;
+    transitionInFlightRef.current = key;
+
     try {
       const tok = storedYtToken || (await loadLocalToken());
       const headers: Record<string, string> = {
@@ -284,44 +333,73 @@ export default function AdminGoLiveScreen() {
       };
       if (tok) headers['x-icc-yt-token'] = tok;
 
-      const res = await fetch(`${API_BASE}/api/youtube/broadcast`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          action: 'transition',
-          videoId: activeBroadcast.videoId,
-          status: nextStatus,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Transition failed');
+      let ytData: any = {};
+      let ytError: string | null = null;
+      try {
+        const res = await fetch(`${API_BASE}/api/youtube/broadcast`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            action: 'transition',
+            videoId: activeBroadcast.videoId,
+            status: nextStatus,
+          }),
+        });
+        ytData = await res.json();
+        if (!res.ok || !ytData.success) {
+          ytError = ytData.error || 'Transition failed';
+        }
+      } catch (err: any) {
+        ytError = err?.message || 'Network error';
       }
+
+      if (nextStatus === 'live' && ytError) {
+        throw new Error(ytError);
+      }
+
+      // Always update local + cloud live_classes status; on 'completed' this auto-saves to Recorded Videos
       if (activeBroadcast.liveClassId) {
         await academicService.updateLiveClassStatus(
           activeBroadcast.liveClassId,
           nextStatus === 'live' ? 'live' : 'completed'
         );
       }
-      setActiveBroadcast({ ...activeBroadcast, state: nextStatus });
+      setActiveBroadcast((prev) => (prev ? { ...prev, state: nextStatus } : prev));
+
       if (nextStatus === 'live') {
         Alert.alert(
           'Live Started',
-          data.pendingAutoStart
+          ytData.pendingAutoStart
             ? 'Camera stream connected! YouTube Auto-Start is making your class LIVE.'
             : 'Broadcast is now LIVE on YouTube!'
         );
-      } else if (!data.skipped) {
-        Alert.alert('Updated', 'Broadcast ended & archived.');
+      } else {
+        Alert.alert('Live Ended & Saved', 'Live class ended and automatically saved to Recorded Videos!');
       }
     } catch (e: any) {
       Alert.alert('Broadcast Error', e?.message || 'Make sure your RTMP camera stream is sending video first.');
+    } finally {
+      transitionInFlightRef.current = null;
     }
   };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.bg }]} edges={['top', 'left', 'right']}>
-      <View style={[styles.header, { backgroundColor: theme.headerBg, borderBottomColor: theme.headerBorder }]}>
+    <SafeAreaView
+      style={[
+        styles.container,
+        { backgroundColor: isLandscapeFullscreen ? '#000000' : theme.bg },
+      ]}
+      edges={isLandscapeFullscreen ? [] : ['top', 'left', 'right']}
+    >
+      <StatusBar hidden={isLandscapeFullscreen} />
+
+      <View
+        style={[
+          styles.header,
+          { backgroundColor: theme.headerBg, borderBottomColor: theme.headerBorder },
+          isLandscapeFullscreen && { display: 'none' },
+        ]}
+      >
         <TouchableOpacity
           onPress={() => router.back()}
           style={[styles.backBtn, { backgroundColor: isDark ? '#18181B' : '#F1F5F9' }]}
@@ -337,9 +415,14 @@ export default function AdminGoLiveScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
-        {/* YouTube Connection Card */}
-        <View style={[styles.card, { backgroundColor: theme.surfaceCard, borderColor: theme.cardBorder }]}>
+      <ScrollView
+        contentContainerStyle={isLandscapeFullscreen ? { flex: 1 } : styles.scroll}
+        scrollEnabled={!isLandscapeFullscreen}
+      >
+        {/* YouTube Connection Card & Setup Form (hidden in landscape fullscreen without unmounting) */}
+        <View style={isLandscapeFullscreen ? { display: 'none' } : { gap: 14 }}>
+          {/* YouTube Connection Card */}
+          <View style={[styles.card, { backgroundColor: theme.surfaceCard, borderColor: theme.cardBorder }]}>
           <View style={styles.rowBetween}>
             <View style={styles.rowGap}>
               <Youtube size={22} color="#DC2626" />
@@ -464,6 +547,52 @@ export default function AdminGoLiveScreen() {
             ))}
           </View>
 
+          {/* Schedule Now vs Date & Time */}
+          <Text style={[styles.sectionTitle, { color: theme.text, marginTop: 4 }]}>Schedule Date & Time</Text>
+          <View style={styles.chipRow}>
+            <TouchableOpacity
+              onPress={() => setScheduleMode('now')}
+              style={[styles.chip, scheduleMode === 'now' && styles.chipActive]}
+            >
+              <Text style={[styles.chipText, scheduleMode === 'now' && styles.chipTextActive]}>
+                Go Live Now
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => {
+                setScheduleMode('later');
+                setIsDateTimePickerOpen(true);
+              }}
+              style={[styles.chip, scheduleMode === 'later' && styles.chipActive]}
+            >
+              <Text style={[styles.chipText, scheduleMode === 'later' && styles.chipTextActive]}>
+                Schedule Date & Time
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {scheduleMode === 'later' && (
+            <TouchableOpacity
+              onPress={() => setIsDateTimePickerOpen(true)}
+              style={[
+                styles.input,
+                {
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 8,
+                  backgroundColor: theme.inputBg,
+                  borderColor: '#2563EB',
+                },
+              ]}
+            >
+              <Calendar size={16} color="#2563EB" />
+              <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13 }}>
+                {scheduledDisplay}
+              </Text>
+              <Clock size={14} color={theme.textSecondary} style={{ marginLeft: 'auto' }} />
+            </TouchableOpacity>
+          )}
+
           {/* Thumbnail URL + Device Picker */}
           <View style={styles.rowGap}>
             <TextInput
@@ -503,64 +632,79 @@ export default function AdminGoLiveScreen() {
             )}
           </TouchableOpacity>
         </View>
+        </View>
 
         {/* Active Broadcast: In-App Live Camera + Controls */}
         {activeBroadcast && (
-          <View style={[styles.card, { backgroundColor: theme.surfaceCard, borderColor: '#2563EB', borderWidth: 1.5 }]}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>3. In-App Live Camera & Stream</Text>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: theme.surfaceCard, borderColor: '#2563EB', borderWidth: 1.5 },
+              isLandscapeFullscreen && {
+                flex: 1,
+                padding: 0,
+                borderWidth: 0,
+                borderRadius: 0,
+                backgroundColor: '#000000',
+              },
+            ]}
+          >
+            {!isLandscapeFullscreen && (
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>3. In-App Live Camera & Stream</Text>
+            )}
             <InAppRtmpBroadcaster
               rtmpUrl={
                 activeBroadcast.streamKey
                   ? `${activeBroadcast.rtmpUrl.replace(/\/$/, '')}/${activeBroadcast.streamKey}`
                   : activeBroadcast.rtmpUrl
               }
+              orientation={orientation}
+              isFullscreen={isLandscapeFullscreen}
+              onToggleOrientation={handleToggleOrientation}
               onLiveStarted={() => handleTransition('live')}
               onLiveStopped={() => handleTransition('complete')}
             />
-            <Text style={[styles.cardSub, { color: theme.textSecondary }]}>
-              Video ID: {activeBroadcast.videoId}
-            </Text>
-            <Text style={[styles.cardSub, { color: theme.textSecondary }]} selectable>
-              RTMP URL: {activeBroadcast.rtmpUrl}
-            </Text>
-            <Text style={[styles.cardSub, { color: theme.textSecondary }]} selectable>
-              Stream Key: {activeBroadcast.streamKey}
-            </Text>
+            <View style={isLandscapeFullscreen ? { display: 'none' } : { gap: 4 }}>
+              <Text style={[styles.cardSub, { color: theme.textSecondary }]}>
+                Video ID: {activeBroadcast.videoId}
+              </Text>
+              <Text style={[styles.cardSub, { color: theme.textSecondary }]} selectable>
+                RTMP URL: {activeBroadcast.rtmpUrl}
+              </Text>
+              <Text style={[styles.cardSub, { color: theme.textSecondary }]} selectable>
+                Stream Key: {activeBroadcast.streamKey}
+              </Text>
 
-            <View style={[styles.rowGap, { marginTop: 8 }]}>
-              <TouchableOpacity
-                style={[styles.smallBtn, { backgroundColor: '#1E293B' }]}
-                onPress={() =>
-                  Share.share({
-                    message: `RTMP URL: ${activeBroadcast.rtmpUrl}\nStream Key: ${activeBroadcast.streamKey}`,
-                  })
-                }
-              >
-                <Copy size={14} color="#FFFFFF" />
-                <Text style={styles.smallBtnText}>Copy / Share Key</Text>
-              </TouchableOpacity>
-
-              {activeBroadcast.state !== 'live' ? (
+              <View style={[styles.rowGap, { marginTop: 8 }]}>
                 <TouchableOpacity
-                  style={[styles.smallBtn, { backgroundColor: '#DC2626' }]}
-                  onPress={() => handleTransition('live')}
+                  style={[styles.smallBtn, { backgroundColor: '#1E293B' }]}
+                  onPress={() =>
+                    Share.share({
+                      message: `RTMP URL: ${activeBroadcast.rtmpUrl}\nStream Key: ${activeBroadcast.streamKey}`,
+                    })
+                  }
                 >
-                  <Play size={14} color="#FFFFFF" />
-                  <Text style={styles.smallBtnText}>Go Live Now</Text>
+                  <Copy size={14} color="#FFFFFF" />
+                  <Text style={styles.smallBtnText}>Copy / Share Key (OBS)</Text>
                 </TouchableOpacity>
-              ) : (
-                <TouchableOpacity
-                  style={[styles.smallBtn, { backgroundColor: '#059669' }]}
-                  onPress={() => handleTransition('complete')}
-                >
-                  <Square size={14} color="#FFFFFF" />
-                  <Text style={styles.smallBtnText}>End Live</Text>
-                </TouchableOpacity>
-              )}
+              </View>
             </View>
           </View>
         )}
       </ScrollView>
+
+      <DateTimePickerModal
+        visible={isDateTimePickerOpen}
+        mode="datetime"
+        initialDate={scheduledDate}
+        title="Schedule Live Class Date & Time"
+        onClose={() => setIsDateTimePickerOpen(false)}
+        onSelect={(date, formatted) => {
+          setScheduledDate(date);
+          setScheduledDisplay(formatted);
+          setScheduleMode('later');
+        }}
+      />
     </SafeAreaView>
   );
 }
