@@ -17,7 +17,6 @@ import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactContext
 import com.facebook.react.uimanager.events.RCTEventEmitter
 import com.pedro.encoder.input.video.CameraHelper
-import com.pedro.encoder.utils.gl.AspectRatioMode
 import com.pedro.rtmp.utils.ConnectCheckerRtmp
 import com.pedro.rtplibrary.rtmp.RtmpCamera2
 import com.pedro.rtplibrary.view.OpenGlView
@@ -35,7 +34,9 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
   private var currentZoom: Float = 1.0f
 
   init {
-    openGlView.setAspectRatioMode(AspectRatioMode.Adjust)
+    try {
+      openGlView.javaClass.getMethod("setKeepAspectRatio", Boolean::class.javaPrimitiveType).invoke(openGlView, true)
+    } catch (_: Exception) {}
     addView(openGlView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     openGlView.holder.addCallback(this)
     rtmpCamera = RtmpCamera2(openGlView, this)
