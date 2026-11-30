@@ -22,13 +22,15 @@ import * as ImagePicker from 'expo-image-picker';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { ArrowLeft, Radio, Youtube, Copy, Calendar, Clock, RefreshCw, CheckCircle2, Image as ImageIcon } from 'lucide-react-native';
 import { academicService, AcademicSubject, AcademicChapter } from '../../src/services/academicService';
-import { Course } from '@icc/shared-types';
+import { Course, LiveClass } from '@icc/shared-types';
+import { formatIST } from '@icc/shared-utils';
 import { useAppTheme } from '../../src/hooks/useAppTheme';
 import { InAppRtmpBroadcaster } from '../../src/components/InAppRtmpBroadcaster';
 import { DateTimePickerModal } from '../../src/components/DateTimePickerModal';
 
 const API_BASE = 'https://icconline.vercel.app';
 const YT_TOKEN_STORAGE_KEY = 'icc_yt_oauth_token_b64';
+const RTMP_MAP_STORAGE_KEY = 'icc_yt_rtmp_map_v1';
 const CLASS_FILTERS = ['All', 'Class 10', 'Class 12', 'Class 11', 'Class 9', 'Class 8'];
 
 export default function AdminGoLiveScreen() {
@@ -64,7 +66,48 @@ export default function AdminGoLiveScreen() {
   const [scheduledDisplay, setScheduledDisplay] = useState<string>('Select Date & Time');
   const [isDateTimePickerOpen, setIsDateTimePickerOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [scheduledLives, setScheduledLives] = useState<LiveClass[]>([]);
   const transitionInFlightRef = useRef<string | null>(null);
+
+  const saveRtmpDetails = async (videoId: string, rtmpUrl: string, streamKey: string, watchUrl: string) => {
+    try {
+      let map: Record<string, any> = {};
+      if (Platform.OS !== 'web') {
+        const raw = await SecureStore.getItemAsync(RTMP_MAP_STORAGE_KEY);
+        if (raw) map = JSON.parse(raw);
+        map[videoId] = { rtmpUrl, streamKey, watchUrl };
+        await SecureStore.setItemAsync(RTMP_MAP_STORAGE_KEY, JSON.stringify(map));
+      } else if (typeof window !== 'undefined') {
+        const raw = localStorage.getItem(RTMP_MAP_STORAGE_KEY);
+        if (raw) map = JSON.parse(raw);
+        map[videoId] = { rtmpUrl, streamKey, watchUrl };
+        localStorage.setItem(RTMP_MAP_STORAGE_KEY, JSON.stringify(map));
+      }
+    } catch {}
+  };
+
+  const loadRtmpDetails = async (videoId: string): Promise<{ rtmpUrl: string; streamKey: string; watchUrl: string } | null> => {
+    try {
+      let raw: string | null = null;
+      if (Platform.OS !== 'web') {
+        raw = await SecureStore.getItemAsync(RTMP_MAP_STORAGE_KEY);
+      } else if (typeof window !== 'undefined') {
+        raw = localStorage.getItem(RTMP_MAP_STORAGE_KEY);
+      }
+      if (raw) {
+        const map = JSON.parse(raw);
+        return map[videoId] || null;
+      }
+    } catch {}
+    return null;
+  };
+
+  const refreshScheduledLives = useCallback(async () => {
+    try {
+      const all = await academicService.getLiveClasses();
+      setScheduledLives(all.filter((l) => l.status === 'scheduled'));
+    } catch {}
+  }, []);
 
   const [activeBroadcast, setActiveBroadcast] = useState<{
     videoId: string;
@@ -175,6 +218,7 @@ export default function AdminGoLiveScreen() {
         }
       }
     });
+    refreshScheduledLives();
 
     return () => {
       appStateSub.remove();
@@ -297,20 +341,30 @@ export default function AdminGoLiveScreen() {
         status: 'scheduled',
       } as any);
 
-      setActiveBroadcast({
-        videoId: data.videoId,
-        rtmpUrl: data.rtmpUrl,
-        streamKey: data.streamKey,
-        watchUrl: data.watchUrl,
-        liveClassId: saved.id,
-        state: 'ready',
-      });
-      Alert.alert(
-        'Success',
-        data.thumbnailWarning
-          ? `YouTube Live (${visibility}) created! Note: ${data.thumbnailWarning}`
-          : `YouTube Live (${visibility}) created & thumbnail uploaded!`
-      );
+      await saveRtmpDetails(data.videoId, data.rtmpUrl, data.streamKey, data.watchUrl);
+      await refreshScheduledLives();
+
+      if (scheduleMode === 'later') {
+        Alert.alert(
+          'Live Scheduled!',
+          `Saved for ${scheduledDisplay}. Jab live shuru karna ho, neeche "Scheduled Live Classes" mein "Start Live" par click karein.`
+        );
+      } else {
+        setActiveBroadcast({
+          videoId: data.videoId,
+          rtmpUrl: data.rtmpUrl,
+          streamKey: data.streamKey,
+          watchUrl: data.watchUrl,
+          liveClassId: saved.id,
+          state: 'ready',
+        });
+        Alert.alert(
+          'Success',
+          data.thumbnailWarning
+            ? `YouTube Live (${visibility}) created! Note: ${data.thumbnailWarning}`
+            : `YouTube Live (${visibility}) created! Tap "Start Live" below to open camera.`
+        );
+      }
     } catch (e: any) {
       Alert.alert('YouTube Live Error', e?.message || 'Could not create YouTube broadcast.');
     } finally {
@@ -363,6 +417,7 @@ export default function AdminGoLiveScreen() {
           activeBroadcast.liveClassId,
           nextStatus === 'live' ? 'live' : 'completed'
         );
+        await refreshScheduledLives();
       }
       setActiveBroadcast((prev) => (prev ? { ...prev, state: nextStatus } : prev));
 
@@ -632,6 +687,70 @@ export default function AdminGoLiveScreen() {
             )}
           </TouchableOpacity>
         </View>
+        {/* Scheduled Live Classes List */}
+        {scheduledLives.length > 0 && (
+          <View style={[styles.card, { backgroundColor: theme.surfaceCard, borderColor: theme.cardBorder }]}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>
+              Scheduled Live Classes ({scheduledLives.length})
+            </Text>
+            {scheduledLives.slice(0, 8).map((item) => (
+              <View
+                key={item.id}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  paddingVertical: 10,
+                  borderTopWidth: 1,
+                  borderTopColor: theme.cardBorder,
+                }}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13.5 }} numberOfLines={1}>
+                    {item.title}
+                  </Text>
+                  <Text style={{ color: theme.textSecondary, fontSize: 11.5, marginTop: 2 }} numberOfLines={1}>
+                    🕒 {formatIST(item.scheduled_at)}
+                    {(item as any).class_name ? ` • ${(item as any).class_name}` : ''}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={{
+                    backgroundColor: '#DC2626',
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    borderRadius: 8,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 5,
+                  }}
+                  onPress={async () => {
+                    const rtmp = await loadRtmpDetails(item.youtube_video_id);
+                    if (!rtmp) {
+                      Alert.alert(
+                        'Stream Key Missing',
+                        'Is scheduled class ki RTMP key is device par saved nahi hai. Naya YouTube Live create karein.'
+                      );
+                      return;
+                    }
+                    setActiveBroadcast({
+                      videoId: item.youtube_video_id,
+                      rtmpUrl: rtmp.rtmpUrl,
+                      streamKey: rtmp.streamKey,
+                      watchUrl: rtmp.watchUrl,
+                      liveClassId: item.id,
+                      state: 'ready',
+                    });
+                  }}
+                >
+                  <Radio size={13} color="#FFFFFF" />
+                  <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800' }}>Start Live</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+          </View>
+        )}
         </View>
 
         {/* Active Broadcast: In-App Live Camera + Controls */}

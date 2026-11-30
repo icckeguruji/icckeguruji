@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -19,6 +19,8 @@ import {
   MicOff,
   Square,
   Video,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react-native';
 
 interface NativeBroadcasterProps {
@@ -27,6 +29,7 @@ interface NativeBroadcasterProps {
   streaming: boolean;
   cameraFacing: 'front' | 'back';
   orientation: 'portrait' | 'landscape';
+  zoomLevel: number;
   muted: boolean;
   onStreamStatus?: (event: { nativeEvent: { status: string; message: string } }) => void;
 }
@@ -56,9 +59,15 @@ export function InAppRtmpBroadcaster({
   const [hasPermission, setHasPermission] = useState(Platform.OS !== 'android');
   const [streaming, setStreaming] = useState(false);
   const [cameraFacing, setCameraFacing] = useState<'front' | 'back'>('back');
+  const [zoomLevel, setZoomLevel] = useState<number>(1.0);
   const [muted, setMuted] = useState(false);
-  const [statusMsg, setStatusMsg] = useState('Camera Preview Ready');
+  const [statusMsg, setStatusMsg] = useState('Camera Off • Ready');
   const [streamState, setStreamState] = useState<'idle' | 'connecting' | 'live' | 'failed'>('idle');
+  const streamingRef = useRef(false);
+
+  useEffect(() => {
+    streamingRef.current = streaming;
+  }, [streaming]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
@@ -73,6 +82,14 @@ export function InAppRtmpBroadcaster({
       })
       .catch(() => setHasPermission(false));
   }, []);
+
+  const handleZoomOut = () => {
+    setZoomLevel((prev) => Math.max(1.0, Number((prev - 0.5).toFixed(1))));
+  };
+
+  const handleZoomIn = () => {
+    setZoomLevel((prev) => Math.min(4.0, Number((prev + 0.5).toFixed(1))));
+  };
 
   if (Platform.OS !== 'android') {
     return (
@@ -113,27 +130,28 @@ export function InAppRtmpBroadcaster({
   return (
     <View style={[styles.container, isLandscapeFull && styles.containerFullscreen]}>
       <View style={[styles.cameraBox, isLandscapeFull && styles.cameraBoxFullscreen]}>
-        {NativeBroadcaster ? (
+        {NativeBroadcaster && streaming ? (
           <NativeBroadcaster
             style={StyleSheet.absoluteFill}
             rtmpUrl={rtmpUrl}
             streaming={streaming}
             cameraFacing={cameraFacing}
             orientation={orientation}
+            zoomLevel={zoomLevel}
             muted={muted}
             onStreamStatus={(e) => {
               const st = e?.nativeEvent?.status;
               const msg = e?.nativeEvent?.message || '';
               setStatusMsg(msg);
-              if (st === 'live') {
+              if (st === 'live' && streamingRef.current) {
                 setStreamState('live');
                 onLiveStarted?.();
-              } else if (st === 'connecting') {
+              } else if (st === 'connecting' && streamingRef.current) {
                 setStreamState('connecting');
               } else if (st === 'failed') {
                 setStreamState('failed');
                 setStreaming(false);
-              } else if (st === 'stopped') {
+              } else if (st === 'stopped' && streamingRef.current) {
                 setStreamState('idle');
                 setStreaming(false);
                 onLiveStopped?.();
@@ -141,8 +159,12 @@ export function InAppRtmpBroadcaster({
             }}
           />
         ) : (
-          <View style={styles.fallbackBox}>
-            <Text style={styles.fallbackText}>Native camera broadcaster loads in the compiled Android APK.</Text>
+          <View style={styles.cameraOffOverlay}>
+            <Video size={36} color="#64748B" />
+            <Text style={styles.cameraOffTitle}>Camera is Off</Text>
+            <Text style={styles.cameraOffSub}>
+              Tap "Start Live" below to turn on camera & start live broadcast
+            </Text>
           </View>
         )}
 
@@ -157,30 +179,43 @@ export function InAppRtmpBroadcaster({
                     ? '#EF4444'
                     : streamState === 'connecting'
                     ? '#F59E0B'
-                    : '#10B981',
+                    : '#64748B',
               },
             ]}
           />
           <Text style={styles.statusOverlayText}>{statusMsg}</Text>
         </View>
 
-        {/* Top-right quick Rotate / Fullscreen toggle */}
-        {onToggleOrientation && (
-          <TouchableOpacity
-            style={styles.topRightRotateBtn}
-            onPress={onToggleOrientation}
-            activeOpacity={0.8}
-          >
-            {isLandscapeFull ? (
-              <Minimize2 size={15} color="#FFFFFF" />
-            ) : (
-              <Maximize2 size={15} color="#FFFFFF" />
-            )}
-            <Text style={styles.statusOverlayText}>
-              {isLandscapeFull ? 'Portrait' : 'Landscape Full'}
-            </Text>
-          </TouchableOpacity>
-        )}
+        {/* Top-right quick Rotate / Fullscreen & Zoom indicator */}
+        <View style={styles.topRightGroup}>
+          {streaming && (
+            <View style={styles.zoomBadgeRow}>
+              <TouchableOpacity style={styles.zoomMiniBtn} onPress={handleZoomOut} activeOpacity={0.8}>
+                <ZoomOut size={14} color="#FFFFFF" />
+              </TouchableOpacity>
+              <Text style={styles.zoomText}>{zoomLevel.toFixed(1)}x</Text>
+              <TouchableOpacity style={styles.zoomMiniBtn} onPress={handleZoomIn} activeOpacity={0.8}>
+                <ZoomIn size={14} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+          )}
+          {onToggleOrientation && (
+            <TouchableOpacity
+              style={styles.topRightRotateBtn}
+              onPress={onToggleOrientation}
+              activeOpacity={0.8}
+            >
+              {isLandscapeFull ? (
+                <Minimize2 size={15} color="#FFFFFF" />
+              ) : (
+                <Maximize2 size={15} color="#FFFFFF" />
+              )}
+              <Text style={styles.statusOverlayText}>
+                {isLandscapeFull ? 'Portrait' : 'Landscape'}
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       <View style={[styles.controlsRow, isLandscapeFull && styles.controlsRowFullscreen]}>
@@ -223,7 +258,7 @@ export function InAppRtmpBroadcaster({
             style={styles.goLiveBtn}
             onPress={() => {
               setStreamState('connecting');
-              setStatusMsg('Starting Camera Live...');
+              setStatusMsg('Opening Camera...');
               setStreaming(true);
             }}
             activeOpacity={0.85}
@@ -235,9 +270,10 @@ export function InAppRtmpBroadcaster({
           <TouchableOpacity
             style={styles.stopBtn}
             onPress={() => {
+              streamingRef.current = false;
               setStreaming(false);
               setStreamState('idle');
-              setStatusMsg('Ending Live...');
+              setStatusMsg('Camera Off • Live Ended');
               onLiveStopped?.();
             }}
             activeOpacity={0.85}
@@ -267,13 +303,33 @@ const styles = StyleSheet.create({
   },
   cameraBox: {
     width: '100%',
-    height: 260,
+    aspectRatio: 3 / 4,
+    maxHeight: 460,
     backgroundColor: '#000000',
     position: 'relative',
   },
   cameraBoxFullscreen: {
     flex: 1,
     height: '100%',
+  },
+  cameraOffOverlay: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+    gap: 8,
+    backgroundColor: '#0B1120',
+  },
+  cameraOffTitle: {
+    color: '#E2E8F0',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  cameraOffSub: {
+    color: '#94A3B8',
+    fontSize: 12,
+    textAlign: 'center',
+    lineHeight: 17,
   },
   statusOverlay: {
     position: 'absolute',
@@ -287,10 +343,34 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 999,
   },
-  topRightRotateBtn: {
+  topRightGroup: {
     position: 'absolute',
     top: 12,
     right: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  zoomBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(15, 23, 42, 0.8)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  zoomMiniBtn: {
+    padding: 4,
+  },
+  zoomText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+    minWidth: 26,
+    textAlign: 'center',
+  },
+  topRightRotateBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,

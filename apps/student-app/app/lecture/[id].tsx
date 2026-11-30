@@ -36,6 +36,7 @@ export default function RecordedLectureScreen() {
   const [loading, setLoading] = useState(true);
   const [playlist, setPlaylist] = useState<PlayableItem[]>([]);
   const [activeLectureIdx, setActiveLectureIdx] = useState(0);
+  const [chapterMaterialId, setChapterMaterialId] = useState<string | null>(null);
 
   useEffect(() => {
     const loadVideo = async () => {
@@ -68,8 +69,17 @@ export default function RecordedLectureScreen() {
             description: primary.description || 'IDEAL COACHING CENTRE • Director BADE SIR',
           };
           const chapterId = (primary as any).chapter_id;
+          let chapterLectures = academicService.lectures;
+          if (chapterId) {
+            const [fetchedLecs, fetchedMats] = await Promise.all([
+              academicService.getRecordedLectures(chapterId).catch(() => []),
+              academicService.getStudyMaterials(chapterId).catch(() => []),
+            ]);
+            if (fetchedLecs.length > 0) chapterLectures = fetchedLecs;
+            if (fetchedMats.length > 0) setChapterMaterialId(fetchedMats[0].id);
+          }
           const siblings: PlayableItem[] = chapterId
-            ? academicService.lectures
+            ? chapterLectures
                 .filter((l) => l.chapter_id === chapterId && l.id !== primary.id)
                 .map((l) => ({
                   id: l.id,
@@ -131,7 +141,12 @@ export default function RecordedLectureScreen() {
 
       {/* Clean In-App Player (No Share, No YouTube Branding, With Quality Selector) */}
       <View style={styles.playerContainer}>
-        <CleanVideoPlayer videoId={currentLecture.videoId} height={220} autoplay={playing} />
+        <CleanVideoPlayer
+          key={`${currentLecture.id}:${currentLecture.videoId}`}
+          videoId={currentLecture.videoId}
+          height={220}
+          autoplay={playing}
+        />
 
         {/* Dynamic Anti-Piracy Watermark Overlay */}
         <View style={styles.watermarkContainer} pointerEvents="none">
@@ -162,15 +177,17 @@ export default function RecordedLectureScreen() {
         </View>
 
         {/* Action Buttons: strictly in-app navigation */}
-        <View style={styles.actionRow}>
-          <TouchableOpacity
-            style={styles.actionBtn}
-            onPress={() => router.push('/pdf-viewer/sm000000-0000-0000-0000-000000000001')}
-          >
-            <FileText size={16} color="#2563EB" />
-            <Text style={styles.actionBtnText}>Secure Notes</Text>
-          </TouchableOpacity>
-        </View>
+        {chapterMaterialId && (
+          <View style={styles.actionRow}>
+            <TouchableOpacity
+              style={styles.actionBtn}
+              onPress={() => router.push(`/pdf-viewer/${chapterMaterialId}`)}
+            >
+              <FileText size={16} color="#2563EB" />
+              <Text style={styles.actionBtnText}>Secure Notes</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Playlist: Next Lectures */}
         <View style={styles.playlistSection}>

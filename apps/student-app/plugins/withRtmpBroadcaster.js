@@ -17,6 +17,7 @@ import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactContext
 import com.facebook.react.uimanager.events.RCTEventEmitter
 import com.pedro.encoder.input.video.CameraHelper
+import com.pedro.encoder.utils.gl.AspectRatioMode
 import com.pedro.rtmp.utils.ConnectCheckerRtmp
 import com.pedro.rtplibrary.rtmp.RtmpCamera2
 import com.pedro.rtplibrary.view.OpenGlView
@@ -30,11 +31,22 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
   private var targetOrientation: String = "portrait"
   private var isMuted: Boolean = false
   private var surfaceReady: Boolean = false
+  private var hasStartedOnce: Boolean = false
+  private var currentZoom: Float = 1.0f
 
   init {
+    openGlView.setAspectRatioMode(AspectRatioMode.Adjust)
     addView(openGlView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     openGlView.holder.addCallback(this)
     rtmpCamera = RtmpCamera2(openGlView, this)
+    openGlView.setOnTouchListener { _, event ->
+      try {
+        if (rtmpCamera.isOnPreview || rtmpCamera.isStreaming) {
+          rtmpCamera.setZoom(event)
+        }
+      } catch (_: Exception) {}
+      true
+    }
   }
 
   private fun emitStatus(status: String, message: String) {
@@ -55,10 +67,24 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
   fun setStreaming(streaming: Boolean) {
     wantStreaming = streaming
     if (streaming) {
-      startBroadcast()
+      if (surfaceReady) {
+        startBroadcast()
+      }
     } else {
-      stopBroadcast()
+      // Only stop & emit "stopped" if a stream was actually started (never on initial mount!)
+      if (hasStartedOnce || rtmpCamera.isStreaming || rtmpCamera.isOnPreview) {
+        stopBroadcast()
+      }
     }
+  }
+
+  fun setZoomLevel(level: Float) {
+    currentZoom = level
+    try {
+      if (rtmpCamera.isOnPreview || rtmpCamera.isStreaming) {
+        rtmpCamera.setZoom(level)
+      }
+    } catch (_: Exception) {}
   }
 
   fun setCameraFacing(facing: String?) {
@@ -106,11 +132,19 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
     }
     if (rtmpCamera.isStreaming) return
     try {
+      if (!rtmpCamera.isOnPreview) {
+        val facing = if (currentFacing == "front") CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
+        rtmpCamera.startPreview(facing)
+      }
       val audioOk = rtmpCamera.prepareAudio()
       val rotation = CameraHelper.getCameraOrientation(context)
       val videoOk = rtmpCamera.prepareVideo(1280, 720, 30, 2500 * 1024, rotation) || rtmpCamera.prepareVideo()
       if (audioOk && videoOk) {
         if (isMuted) rtmpCamera.disableAudio()
+        if (currentZoom > 1.0f) {
+          try { rtmpCamera.setZoom(currentZoom) } catch (_: Exception) {}
+        }
+        hasStartedOnce = true
         rtmpCamera.startStream(targetRtmpUrl)
         emitStatus("connecting", "Connecting to YouTube Live...")
       } else {
@@ -122,21 +156,25 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
   }
 
   private fun stopBroadcast() {
+    val wasActive = hasStartedOnce || rtmpCamera.isStreaming
+    hasStartedOnce = false
     try {
       if (rtmpCamera.isStreaming) {
         rtmpCamera.stopStream()
       }
-      emitStatus("stopped", "Stream stopped")
+      if (rtmpCamera.isOnPreview) {
+        rtmpCamera.stopPreview()
+      }
     } catch (_: Exception) {}
+    if (wasActive) {
+      emitStatus("stopped", "Stream stopped")
+    }
   }
 
   override fun surfaceCreated(holder: SurfaceHolder) {
     surfaceReady = true
     try {
-      if (!rtmpCamera.isOnPreview) {
-        val facing = if (currentFacing == "front") CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
-        rtmpCamera.startPreview(facing)
-      }
+      // Only open camera when user explicitly clicked Start Live
       if (wantStreaming && !rtmpCamera.isStreaming) {
         startBroadcast()
       }
@@ -212,6 +250,11 @@ class IccRtmpBroadcasterViewManager : SimpleViewManager<IccRtmpBroadcasterView>(
   @ReactProp(name = "orientation")
   fun setOrientation(view: IccRtmpBroadcasterView, orientation: String?) {
     view.setOrientation(orientation)
+  }
+
+  @ReactProp(name = "zoomLevel", defaultFloat = 1.0f)
+  fun setZoomLevel(view: IccRtmpBroadcasterView, level: Float) {
+    view.setZoomLevel(level)
   }
 
   @ReactProp(name = "muted", defaultBoolean = false)

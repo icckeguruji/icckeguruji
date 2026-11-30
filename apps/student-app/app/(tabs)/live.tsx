@@ -382,15 +382,63 @@ export default function StudentLiveScreen() {
       {/* Branded Coaching Header with Logo, Name & Live Sync */}
       <CoachingHeader onRefresh={handleRefresh} isSyncing={isSyncing} />
 
-      {/* Embedded In-App Player Section (Strictly In-App, Anti-Escape, No YouTube app redirection) */}
+      {/* Embedded In-App Player Section (Thumbnail + Timing when Scheduled; Video when Live/Recorded) */}
       {selectedStream && (
         <View style={styles.playerWrapper}>
           <View style={styles.playerContainer}>
-            <CleanVideoPlayer
-              videoId={selectedStream.youtube_video_id}
-              height={210}
-              autoplay={playing}
-            />
+            {selectedStream.status === 'scheduled' ? (
+              <View style={{ width: '100%', height: 210, backgroundColor: '#0F172A', position: 'relative' }}>
+                <Image
+                  source={{
+                    uri:
+                      (selectedStream as any).thumbnail_url ||
+                      `https://i.ytimg.com/vi/${selectedStream.youtube_video_id}/hqdefault.jpg`,
+                  }}
+                  style={{ width: '100%', height: '100%' }}
+                  resizeMode="cover"
+                />
+                <View
+                  style={{
+                    ...StyleSheet.absoluteFillObject,
+                    backgroundColor: 'rgba(15, 23, 42, 0.62)',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: 16,
+                    gap: 8,
+                  }}
+                >
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 6,
+                      backgroundColor: '#2563EB',
+                      paddingHorizontal: 12,
+                      paddingVertical: 5,
+                      borderRadius: 999,
+                    }}
+                  >
+                    <Clock size={13} color="#FFFFFF" />
+                    <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>
+                      SCHEDULED LIVE CLASS
+                    </Text>
+                  </View>
+                  <Text style={{ color: '#FFFFFF', fontSize: 15, fontWeight: '800', textAlign: 'center' }} numberOfLines={2}>
+                    {selectedStream.title}
+                  </Text>
+                  <Text style={{ color: '#FDE68A', fontSize: 12.5, fontWeight: '700', textAlign: 'center' }}>
+                    🕒 Starts at {formatIST(selectedStream.scheduled_at)}
+                  </Text>
+                </View>
+              </View>
+            ) : (
+              <CleanVideoPlayer
+                key={`${selectedStream.id}:${selectedStream.youtube_video_id}`}
+                videoId={selectedStream.youtube_video_id}
+                height={210}
+                autoplay={playing}
+              />
+            )}
 
             {/* Dynamic Anti-Piracy Watermark Overlay */}
             <View style={styles.watermarkContainer} pointerEvents="none">
@@ -402,9 +450,18 @@ export default function StudentLiveScreen() {
           <View style={styles.streamInfoBar}>
             <View style={styles.streamTitleRow}>
               <View style={styles.liveIndicator}>
-                <View style={styles.redDot} />
+                <View
+                  style={[
+                    styles.redDot,
+                    { backgroundColor: selectedStream.status === 'live' ? '#EF4444' : '#2563EB' },
+                  ]}
+                />
                 <Text style={styles.liveIndicatorText}>
-                  {selectedStream.status === 'live' ? 'IN-APP LIVE' : 'SCHEDULED'}
+                  {selectedStream.status === 'live'
+                    ? 'IN-APP LIVE'
+                    : selectedStream.status === 'completed'
+                    ? 'RECORDED'
+                    : 'SCHEDULED'}
                 </Text>
               </View>
               <View style={styles.drmTag}>
@@ -414,6 +471,11 @@ export default function StudentLiveScreen() {
             </View>
             <Text style={styles.streamTitle} numberOfLines={2}>
               {selectedStream.title}
+            </Text>
+            <Text style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }} numberOfLines={1}>
+              🕒 {formatIST(selectedStream.scheduled_at)}
+              {(selectedStream as any).class_name ? ` • ${(selectedStream as any).class_name}` : ''}
+              {selectedStream.description ? ` • ${selectedStream.description}` : ''}
             </Text>
           </View>
         </View>

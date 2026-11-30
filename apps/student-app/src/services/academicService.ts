@@ -1136,11 +1136,15 @@ class AcademicRepository {
       const subjectChapterIds = new Set(
         this.chapters.filter((c) => !this.isDeleted(c.id) && c.subject_id === s.id).map((c) => c.id)
       );
-      const lecCount = this.lectures.filter(
+      const subLectures = this.lectures.filter(
         (l) => !this.isDeleted(l.id) && (l.subject_id === s.id || (l.chapter_id && subjectChapterIds.has(l.chapter_id)))
-      ).length;
-      const liveCount = this.liveClasses.filter(
-        (l) => !this.isDeleted(l.id) && ((l as any).subject_id === s.id || ((l as any).chapter_id && subjectChapterIds.has((l as any).chapter_id)))
+      );
+      const uniqueLiveCount = this.liveClasses.filter(
+        (l) =>
+          !this.isDeleted(l.id) &&
+          l.status !== 'cancelled' &&
+          ((l as any).subject_id === s.id || ((l as any).chapter_id && subjectChapterIds.has((l as any).chapter_id))) &&
+          !subLectures.some((lec) => lec.youtube_video_id && lec.youtube_video_id === l.youtube_video_id)
       ).length;
       const matCount = this.materials.filter(
         (m) => !this.isDeleted(m.id) && (m.subject_id === s.id || (m.chapter_id && subjectChapterIds.has(m.chapter_id)))
@@ -1149,7 +1153,7 @@ class AcademicRepository {
       return {
         ...s,
         chapter_count: subjectChapterIds.size,
-        lecture_count: lecCount + liveCount,
+        lecture_count: subLectures.length + uniqueLiveCount,
         material_count: matCount,
       };
     };
@@ -1741,6 +1745,14 @@ class AcademicRepository {
     await this.persist('icc_deleted_ids', Array.from(this.deletedIds));
     this.lectures = this.lectures.filter((l) => l.id !== id);
     await this.persist('icc_recorded_lectures', this.lectures);
+
+    if (item?.chapter_id) {
+      const ch = this.chapters.find((c) => c.id === item.chapter_id);
+      if (ch) {
+        ch.lecture_count = Math.max(0, (ch.lecture_count || 0) - 1);
+        await this.persist('icc_academic_chapters', this.chapters);
+      }
+    }
     this.notify();
   }
 
@@ -2239,6 +2251,14 @@ class AcademicRepository {
     this.materials = this.materials.filter((m) => m.id !== id);
     await this.persist('icc_materials_modified', 'true');
     await this.persist('icc_study_materials', this.materials);
+
+    if (item?.chapter_id) {
+      const ch = this.chapters.find((c) => c.id === item.chapter_id);
+      if (ch) {
+        ch.material_count = Math.max(0, (ch.material_count || 0) - 1);
+        await this.persist('icc_academic_chapters', this.chapters);
+      }
+    }
     this.notify();
   }
 
