@@ -223,13 +223,17 @@ export const useAppUpdateStore = create<AppUpdateState>((set, get) => ({
     // 3. Always cross-check GitHub Releases API in case a newer APK was just published
     try {
       const ghResponse = await fetch(GITHUB_LATEST_RELEASE_URL, {
-        headers: { Accept: 'application/vnd.github.v3+json' },
+        headers: { Accept: 'application/vnd.github.v3+json', 'Cache-Control': 'no-cache' },
       });
       if (ghResponse.ok) {
         const release = await ghResponse.json();
         const ghVer = (release.tag_name || '1.0.0').replace(/^v/i, '');
+        const ghPatch = parseInt(ghVer.split('.')[2] || '0', 10);
         const buildMatch = String(release.body || '').match(/Build\s+(\d+)/i);
-        const ghCode = buildMatch ? parseInt(buildMatch[1], 10) : (parseInt(ghVer.split('.')[2] || '0', 10) + 1);
+        const ghCode = buildMatch ? parseInt(buildMatch[1], 10) : (ghPatch + 1);
+        const isGhSameOrNewer =
+          ghCode >= versionCode || isNewerVersion(ghVer, latestVersion) || ghVer === latestVersion;
+
         if (ghCode > versionCode || isNewerVersion(ghVer, latestVersion)) {
           latestVersion = ghVer;
           versionCode = Math.max(versionCode, ghCode);
@@ -245,6 +249,24 @@ export const useAppUpdateStore = create<AppUpdateState>((set, get) => ({
               fileSizeBytes = apkAsset.size || fileSizeBytes;
             }
           }
+        }
+
+        // Always parse real bilingual changelog from GitHub Release body if present
+        if (isGhSameOrNewer && typeof release.body === 'string' && release.body.trim()) {
+          const bodyStr = release.body;
+          const enSection = bodyStr.match(/\*\*What's New \(English\):\*\*([\s\S]*?)(?=\*\*नया क्या है|$)/i);
+          const hiSection = bodyStr.match(/\*\*नया क्या है \(हिंदी\):\*\*([\s\S]*?)$/i);
+
+          const parseBullets = (block?: string) =>
+            (block || '')
+              .split('\n')
+              .map((l) => l.trim().replace(/^[-*•]\s*/, '').trim())
+              .filter((l) => l.length > 0 && !l.startsWith('**'));
+
+          const parsedEn = parseBullets(enSection?.[1]);
+          const parsedHi = parseBullets(hiSection?.[1]);
+          if (parsedEn.length > 0) changelogEn = parsedEn;
+          if (parsedHi.length > 0) changelogHi = parsedHi;
         }
       }
     } catch {}

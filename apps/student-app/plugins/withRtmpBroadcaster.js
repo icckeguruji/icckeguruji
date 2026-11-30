@@ -34,9 +34,6 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
   private var currentZoom: Float = 1.0f
 
   init {
-    try {
-      openGlView.javaClass.getMethod("setKeepAspectRatio", Boolean::class.javaPrimitiveType).invoke(openGlView, true)
-    } catch (_: Exception) {}
     addView(openGlView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     openGlView.holder.addCallback(this)
     rtmpCamera = RtmpCamera2(openGlView, this)
@@ -138,7 +135,7 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
         rtmpCamera.startPreview(facing)
       }
       val audioOk = rtmpCamera.prepareAudio()
-      val rotation = CameraHelper.getCameraOrientation(context)
+      val rotation = if (targetOrientation == "landscape") 0 else CameraHelper.getCameraOrientation(context)
       val videoOk = rtmpCamera.prepareVideo(1280, 720, 30, 2500 * 1024, rotation) || rtmpCamera.prepareVideo()
       if (audioOk && videoOk) {
         if (isMuted) rtmpCamera.disableAudio()

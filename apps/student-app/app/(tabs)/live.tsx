@@ -488,7 +488,7 @@ export default function StudentLiveScreen() {
           </View>
           <TouchableOpacity
             style={styles.goLiveBtn}
-            onPress={() => setIsLiveModalOpen(true)}
+            onPress={() => router.push('/admin/go-live')}
             activeOpacity={0.8}
           >
             <Video size={15} color="#FFFFFF" />
