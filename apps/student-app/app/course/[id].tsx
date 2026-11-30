@@ -201,6 +201,32 @@ export default function CourseDetailsScreen() {
     return () => unsub();
   }, []);
 
+  const handleChangeLectureThumbInCourse = async (lec: RecordedLecture) => {
+    if (!lec.youtube_video_id) return;
+    try {
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [16, 9],
+        quality: 0.7,
+        base64: true,
+      });
+      if (res.canceled || !res.assets[0]?.base64) return;
+      const freshUrl = await academicService.updateVideoThumbnail(
+        lec.id,
+        lec.youtube_video_id,
+        res.assets[0].base64,
+        res.assets[0].mimeType || 'image/jpeg'
+      );
+      setRecordedLectures((prev) =>
+        prev.map((l) => (l.id === lec.id ? ({ ...l, thumbnail_url: freshUrl } as any) : l))
+      );
+      Alert.alert('Thumbnail Updated', 'Video thumbnail updated on YouTube and in the app!');
+    } catch (e: any) {
+      Alert.alert('Thumbnail Error', e?.message || 'Could not update video thumbnail.');
+    }
+  };
+
   const handleDeleteLectureInCourse = (lectureId: string) => {
     Alert.alert('Delete Video', 'Are you sure you want to delete this video lecture everywhere?', [
       { text: 'Cancel', style: 'cancel' },
@@ -1232,7 +1258,11 @@ export default function CourseDetailsScreen() {
                       >
                         {lec.youtube_video_id ? (
                           <Image
-                            source={{ uri: `https://img.youtube.com/vi/${lec.youtube_video_id}/mqdefault.jpg` }}
+                            source={{
+                              uri:
+                                (lec as any).thumbnail_url ||
+                                `https://img.youtube.com/vi/${lec.youtube_video_id}/mqdefault.jpg`,
+                            }}
                             style={{ width: 88, height: 50, borderRadius: 8, backgroundColor: '#0F172A' }}
                             resizeMode="contain"
                           />
@@ -1248,15 +1278,28 @@ export default function CourseDetailsScreen() {
                           </Text>
                         </View>
                         {isAdmin && (
-                          <TouchableOpacity
-                            onPress={(e) => {
-                              e.stopPropagation();
-                              handleDeleteLectureInCourse(lec.id);
-                            }}
-                            style={{ padding: 6, marginRight: 4 }}
-                          >
-                            <Trash2 size={16} color="#EF4444" />
-                          </TouchableOpacity>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                            {lec.youtube_video_id ? (
+                              <TouchableOpacity
+                                onPress={(e) => {
+                                  e.stopPropagation();
+                                  handleChangeLectureThumbInCourse(lec);
+                                }}
+                                style={{ padding: 6 }}
+                              >
+                                <Edit3 size={15} color="#2563EB" />
+                              </TouchableOpacity>
+                            ) : null}
+                            <TouchableOpacity
+                              onPress={(e) => {
+                                e.stopPropagation();
+                                handleDeleteLectureInCourse(lec.id);
+                              }}
+                              style={{ padding: 6, marginRight: 4 }}
+                            >
+                              <Trash2 size={16} color="#EF4444" />
+                            </TouchableOpacity>
+                          </View>
                         )}
                         <ChevronRight size={18} color={theme.textMuted} />
                       </TouchableOpacity>

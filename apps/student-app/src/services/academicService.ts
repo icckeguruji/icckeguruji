@@ -1775,6 +1775,45 @@ class AcademicRepository {
     }
   }
 
+  async updateVideoThumbnail(
+    lectureId: string,
+    youtubeVideoId: string,
+    base64: string,
+    mimeType = 'image/jpeg'
+  ): Promise<string> {
+    if (!youtubeVideoId) throw new Error('Missing YouTube Video ID.');
+    const tok = await this.readStorageKey('icc_yt_oauth_token_b64');
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'x-icc-admin-email': 'icckeguruji@gmail.com',
+    };
+    if (tok) headers['x-icc-yt-token'] = tok;
+
+    const res = await fetch('https://icconline.vercel.app/api/youtube/broadcast', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        action: 'set_thumbnail',
+        videoId: youtubeVideoId,
+        thumbnailBase64: base64,
+        thumbnailMimeType: mimeType,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || 'Could not update thumbnail on YouTube.');
+    }
+
+    const freshThumbUrl =
+      data.thumbnailUrl || `https://i.ytimg.com/vi/${youtubeVideoId}/hqdefault.jpg?t=${Date.now()}`;
+    this.lectures = this.lectures.map((l) =>
+      l.id === lectureId ? ({ ...l, thumbnail_url: freshThumbUrl } as any) : l
+    );
+    await this.persist('icc_recorded_lectures', this.lectures);
+    this.notify();
+    return freshThumbUrl;
+  }
+
   async deleteRecordedLecture(id: string): Promise<void> {
     await this.ensureLoaded();
     const item = this.lectures.find((l) => l.id === id);

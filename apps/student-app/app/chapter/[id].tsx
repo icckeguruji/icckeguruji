@@ -24,6 +24,7 @@ import {
 import { LiveClass, StudyMaterial } from '@icc/shared-types';
 import { supabase, isSupabaseConfigured } from '../../src/lib/supabase';
 import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
 import { useAppTheme } from '../../src/hooks/useAppTheme';
 import {
   ArrowLeft,
@@ -41,6 +42,7 @@ import {
   Layers,
   X,
   CheckCircle2,
+  Image as ImageIcon,
 } from 'lucide-react-native';
 
 export default function ChapterContentScreen() {
@@ -336,6 +338,35 @@ export default function ChapterContentScreen() {
     ]);
   };
 
+  const handleChangeLectureThumbnail = async (lec: RecordedLecture) => {
+    if (!lec.youtube_video_id) {
+      Alert.alert('Unavailable', 'No YouTube video ID linked to this lecture.');
+      return;
+    }
+    try {
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [16, 9],
+        quality: 0.7,
+        base64: true,
+      });
+      if (res.canceled || !res.assets[0]?.base64) return;
+      const freshUrl = await academicService.updateVideoThumbnail(
+        lec.id,
+        lec.youtube_video_id,
+        res.assets[0].base64,
+        res.assets[0].mimeType || 'image/jpeg'
+      );
+      setRecordedLectures((prev) =>
+        prev.map((l) => (l.id === lec.id ? ({ ...l, thumbnail_url: freshUrl } as any) : l))
+      );
+      Alert.alert('Thumbnail Updated', 'Video thumbnail updated on YouTube and in the app!');
+    } catch (e: any) {
+      Alert.alert('Thumbnail Error', e?.message || 'Could not update video thumbnail.');
+    }
+  };
+
   const handleDeleteLecture = (lectureId: string) => {
     Alert.alert('Delete Video Lecture', 'Are you sure you want to delete this video lecture?', [
       { text: 'Cancel', style: 'cancel' },
@@ -626,7 +657,11 @@ export default function ChapterContentScreen() {
                   >
                     {lec.youtube_video_id ? (
                       <Image
-                        source={{ uri: `https://img.youtube.com/vi/${lec.youtube_video_id}/mqdefault.jpg` }}
+                        source={{
+                          uri:
+                            (lec as any).thumbnail_url ||
+                            `https://img.youtube.com/vi/${lec.youtube_video_id}/mqdefault.jpg`,
+                        }}
                         style={styles.lectureThumb}
                         resizeMode="contain"
                       />
@@ -651,12 +686,22 @@ export default function ChapterContentScreen() {
                     </View>
                   </TouchableOpacity>
                   {isAdmin && (
-                    <TouchableOpacity
-                      style={styles.adminDeleteBtn}
-                      onPress={() => handleDeleteLecture(lec.id)}
-                    >
-                      <Trash2 size={15} color="#DC2626" />
-                    </TouchableOpacity>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      {lec.youtube_video_id ? (
+                        <TouchableOpacity
+                          style={[styles.adminDeleteBtn, { backgroundColor: isDark ? '#1E293B' : '#EFF6FF' }]}
+                          onPress={() => handleChangeLectureThumbnail(lec)}
+                        >
+                          <ImageIcon size={15} color="#2563EB" />
+                        </TouchableOpacity>
+                      ) : null}
+                      <TouchableOpacity
+                        style={styles.adminDeleteBtn}
+                        onPress={() => handleDeleteLecture(lec.id)}
+                      >
+                        <Trash2 size={15} color="#DC2626" />
+                      </TouchableOpacity>
+                    </View>
                   )}
                 </View>
               ))

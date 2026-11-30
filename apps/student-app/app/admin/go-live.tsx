@@ -540,9 +540,75 @@ export default function AdminGoLiveScreen() {
           </View>
         </View>
 
-        {/* Create Live Broadcast Form */}
+        {/* YouTube-Style Top 16:9 Video / Thumbnail Screen (Tap to Add or Change Thumbnail) */}
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={handlePickThumbnail}
+          style={{
+            width: '100%',
+            aspectRatio: 16 / 9,
+            borderRadius: 14,
+            overflow: 'hidden',
+            backgroundColor: '#0F172A',
+            borderWidth: 1.5,
+            borderColor: thumbnailUrl ? '#2563EB' : '#1E293B',
+            position: 'relative',
+          }}
+        >
+          {thumbnailUrl ? (
+            <Image source={{ uri: thumbnailUrl }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+          ) : (
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 16 }}>
+              <ImageIcon size={34} color="#60A5FA" />
+              <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '800' }}>
+                Tap Here to Set Live Thumbnail (16:9)
+              </Text>
+              <Text style={{ color: '#94A3B8', fontSize: 11.5, textAlign: 'center' }}>
+                Just like YouTube Studio • Appears on YouTube & Student App
+              </Text>
+            </View>
+          )}
+          <View
+            style={{
+              position: 'absolute',
+              top: 10,
+              right: 10,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 5,
+              backgroundColor: 'rgba(15, 23, 42, 0.85)',
+              paddingHorizontal: 10,
+              paddingVertical: 6,
+              borderRadius: 999,
+            }}
+          >
+            <ImageIcon size={13} color="#FFFFFF" />
+            <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>
+              {thumbnailUrl ? 'Change Thumbnail' : 'Add Thumbnail'}
+            </Text>
+          </View>
+        </TouchableOpacity>
+
+        {/* Create Live Broadcast Form (Title, Description, Class, Subject, Chapter, Visibility, Schedule) */}
         <View style={[styles.card, { backgroundColor: theme.surfaceCard, borderColor: theme.cardBorder }]}>
-          <Text style={[styles.sectionTitle, { color: theme.text }]}>1. Class, Course, Subject & Chapter</Text>
+          <Text style={[styles.sectionTitle, { color: theme.text }]}>1. Title & Description</Text>
+
+          <TextInput
+            style={[styles.input, { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.text }]}
+            placeholderTextColor={theme.textMuted}
+            placeholder="Live Class Title (e.g. Science Ch 1 Live)"
+            value={title}
+            onChangeText={setTitle}
+          />
+          <TextInput
+            style={[styles.input, { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.text }]}
+            placeholderTextColor={theme.textMuted}
+            placeholder="Description (Optional)"
+            value={description}
+            onChangeText={setDescription}
+          />
+
+          <Text style={[styles.sectionTitle, { color: theme.text, marginTop: 4 }]}>2. Class, Course, Subject & Chapter</Text>
 
           {/* Class Filter */}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
@@ -603,22 +669,7 @@ export default function AdminGoLiveScreen() {
             </ScrollView>
           )}
 
-          <Text style={[styles.sectionTitle, { color: theme.text, marginTop: 4 }]}>2. Title, Visibility & Thumbnail</Text>
-
-          <TextInput
-            style={[styles.input, { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.text }]}
-            placeholderTextColor={theme.textMuted}
-            placeholder="Live Class Title (e.g. Science Ch 1 Live)"
-            value={title}
-            onChangeText={setTitle}
-          />
-          <TextInput
-            style={[styles.input, { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.text }]}
-            placeholderTextColor={theme.textMuted}
-            placeholder="Description (Optional)"
-            value={description}
-            onChangeText={setDescription}
-          />
+          <Text style={[styles.sectionTitle, { color: theme.text, marginTop: 4 }]}>3. Visibility & Schedule</Text>
 
           {/* Visibility Selector */}
           <View style={styles.chipRow}>
@@ -681,29 +732,14 @@ export default function AdminGoLiveScreen() {
             </TouchableOpacity>
           )}
 
-          {/* Thumbnail URL + Device Picker */}
-          <View style={styles.rowGap}>
-            <TextInput
-              style={[styles.input, { flex: 1, backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.text }]}
-              placeholderTextColor={theme.textMuted}
-              placeholder="Thumbnail Image URL (Optional)"
-              value={thumbnailUrl}
-              onChangeText={setThumbnailUrl}
-            />
-            <TouchableOpacity
-              onPress={handlePickThumbnail}
-              style={[styles.pickThumbBtn, { backgroundColor: isDark ? '#1E293B' : '#EFF6FF' }]}
-            >
-              <ImageIcon size={16} color="#2563EB" />
-              <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#2563EB' }}>Pick</Text>
-            </TouchableOpacity>
-          </View>
-
-          {thumbnailUrl ? (
-            <View style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 10, overflow: 'hidden', backgroundColor: '#0F172A' }}>
-              <Image source={{ uri: thumbnailUrl }} style={{ width: '100%', height: '100%' }} resizeMode="contain" />
-            </View>
-          ) : null}
+          {/* Optional Thumbnail URL */}
+          <TextInput
+            style={[styles.input, { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.text }]}
+            placeholderTextColor={theme.textMuted}
+            placeholder="Or paste Thumbnail Image URL (Optional)"
+            value={thumbnailUrl}
+            onChangeText={setThumbnailUrl}
+          />
 
           <TouchableOpacity
             style={[styles.createBtn, creating && { opacity: 0.6 }]}

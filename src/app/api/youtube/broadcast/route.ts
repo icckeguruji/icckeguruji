@@ -4,6 +4,68 @@ import { getValidYouTubeAccessToken } from '@/lib/youtubeAuth';
 
 export const dynamic = 'force-dynamic';
 
+async function uploadThumbnailToYouTube(
+  accessToken: string,
+  videoId: string,
+  opts: { thumbnailBase64?: string; thumbnailUrl?: string; thumbnailMimeType?: string }
+): Promise<{ thumbnailSet: boolean; thumbnailWarning: string | null }> {
+  let thumbnailSet = false;
+  let thumbnailWarning: string | null = null;
+  try {
+    let imgBuffer: Buffer | null = null;
+    let imgMime = opts.thumbnailMimeType || 'image/jpeg';
+
+    if (opts.thumbnailBase64 && typeof opts.thumbnailBase64 === 'string') {
+      const match = opts.thumbnailBase64.match(/^data:([^;]+);base64,(.+)$/);
+      if (match) {
+        imgMime = match[1];
+        imgBuffer = Buffer.from(match[2], 'base64');
+      } else {
+        imgBuffer = Buffer.from(opts.thumbnailBase64, 'base64');
+      }
+    } else if (opts.thumbnailUrl && typeof opts.thumbnailUrl === 'string') {
+      if (opts.thumbnailUrl.startsWith('data:')) {
+        const match = opts.thumbnailUrl.match(/^data:([^;]+);base64,(.+)$/);
+        if (match) {
+          imgMime = match[1];
+          imgBuffer = Buffer.from(match[2], 'base64');
+        }
+      } else if (opts.thumbnailUrl.startsWith('http://') || opts.thumbnailUrl.startsWith('https://')) {
+        const imgRes = await fetch(opts.thumbnailUrl);
+        if (imgRes.ok) {
+          imgMime = imgRes.headers.get('content-type') || 'image/jpeg';
+          imgBuffer = Buffer.from(await imgRes.arrayBuffer());
+        }
+      }
+    }
+
+    if (imgBuffer && imgBuffer.length > 0) {
+      const thumbRes = await fetch(
+        `https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${encodeURIComponent(videoId)}&uploadType=media`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': imgMime.startsWith('image/') ? imgMime : 'image/jpeg',
+          },
+          body: new Uint8Array(imgBuffer),
+        }
+      );
+      if (thumbRes.ok) {
+        thumbnailSet = true;
+      } else {
+        const tErr = await thumbRes.json().catch(() => ({}));
+        thumbnailWarning = tErr?.error?.message || 'Could not set custom thumbnail on YouTube';
+      }
+    } else {
+      thumbnailWarning = 'No image data provided';
+    }
+  } catch (thumbErr: any) {
+    thumbnailWarning = thumbErr?.message || 'Thumbnail upload failed';
+  }
+  return { thumbnailSet, thumbnailWarning };
+}
+
 export async function POST(req: NextRequest) {
   const adminHeader = req.headers.get('x-icc-admin-email');
   if (!isAdminRequest(req) && adminHeader !== 'icckeguruji@gmail.com') {
@@ -25,6 +87,28 @@ export async function POST(req: NextRequest) {
       thumbnailMimeType = 'image/jpeg',
     } = body || {};
     const accessToken = await getValidYouTubeAccessToken(req);
+
+    if (action === 'set_thumbnail') {
+      if (!videoId) {
+        return NextResponse.json({ success: false, error: 'videoId is required' }, { status: 400 });
+      }
+      const { thumbnailSet, thumbnailWarning } = await uploadThumbnailToYouTube(accessToken, videoId, {
+        thumbnailBase64,
+        thumbnailUrl,
+        thumbnailMimeType,
+      });
+      if (!thumbnailSet) {
+        return NextResponse.json(
+          { success: false, error: thumbnailWarning || 'Failed to update YouTube thumbnail' },
+          { status: 400 }
+        );
+      }
+      return NextResponse.json({
+        success: true,
+        thumbnailSet: true,
+        thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg?t=${Date.now()}`,
+      });
+    }
 
     if (action === 'delete') {
       if (!videoId) {
@@ -274,58 +358,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let thumbnailSet = false;
-    let thumbnailWarning: string | null = null;
-    try {
-      let imgBuffer: Buffer | null = null;
-      let imgMime = thumbnailMimeType || 'image/jpeg';
-
-      if (thumbnailBase64 && typeof thumbnailBase64 === 'string') {
-        const match = thumbnailBase64.match(/^data:([^;]+);base64,(.+)$/);
-        if (match) {
-          imgMime = match[1];
-          imgBuffer = Buffer.from(match[2], 'base64');
-        } else {
-          imgBuffer = Buffer.from(thumbnailBase64, 'base64');
-        }
-      } else if (thumbnailUrl && typeof thumbnailUrl === 'string') {
-        if (thumbnailUrl.startsWith('data:')) {
-          const match = thumbnailUrl.match(/^data:([^;]+);base64,(.+)$/);
-          if (match) {
-            imgMime = match[1];
-            imgBuffer = Buffer.from(match[2], 'base64');
-          }
-        } else if (thumbnailUrl.startsWith('http://') || thumbnailUrl.startsWith('https://')) {
-          const imgRes = await fetch(thumbnailUrl);
-          if (imgRes.ok) {
-            imgMime = imgRes.headers.get('content-type') || 'image/jpeg';
-            imgBuffer = Buffer.from(await imgRes.arrayBuffer());
-          }
-        }
-      }
-
-      if (imgBuffer && imgBuffer.length > 0) {
-        const thumbRes = await fetch(
-          `https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${encodeURIComponent(broadcast.id)}&uploadType=media`,
-          {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${accessToken}`,
-              'Content-Type': imgMime.startsWith('image/') ? imgMime : 'image/jpeg',
-            },
-            body: new Uint8Array(imgBuffer),
-          }
-        );
-        if (thumbRes.ok) {
-          thumbnailSet = true;
-        } else {
-          const tErr = await thumbRes.json().catch(() => ({}));
-          thumbnailWarning = tErr?.error?.message || 'Could not set custom thumbnail on YouTube';
-        }
-      }
-    } catch (thumbErr: any) {
-      thumbnailWarning = thumbErr?.message || 'Thumbnail upload failed';
-    }
+    const { thumbnailSet, thumbnailWarning } = await uploadThumbnailToYouTube(accessToken, broadcast.id, {
+      thumbnailBase64,
+      thumbnailUrl,
+      thumbnailMimeType,
+    });
 
     const ingestion = stream?.cdn?.ingestionInfo || {};
     return NextResponse.json({
