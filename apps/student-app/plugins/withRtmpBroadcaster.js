@@ -10,8 +10,12 @@ const {
 
 const BROADCASTER_VIEW_KT = `package com.idealcoaching.app
 
+import android.app.NotificationManager
 import android.content.Context
+import android.media.AudioManager
+import android.os.Build
 import android.view.SurfaceHolder
+import android.view.WindowManager
 import android.widget.FrameLayout
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactContext
@@ -32,8 +36,12 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
   private var surfaceReady: Boolean = false
   private var hasStartedOnce: Boolean = false
   private var currentZoom: Float = 1.0f
+  private var prevRingerMode: Int = AudioManager.RINGER_MODE_NORMAL
+  private var alertsSilenced: Boolean = false
 
   init {
+    keepScreenOn = true
+    openGlView.keepScreenOn = true
     addView(openGlView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     openGlView.holder.addCallback(this)
     rtmpCamera = RtmpCamera2(openGlView, this)
@@ -154,12 +162,70 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
     } catch (_: Exception) {}
   }
 
+  private fun setKeepScreenFlag(enable: Boolean) {
+    try {
+      val activity = (context as? ReactContext)?.currentActivity ?: return
+      activity.runOnUiThread {
+        try {
+          if (enable) {
+            activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+          } else {
+            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+          }
+        } catch (_: Exception) {}
+      }
+    } catch (_: Exception) {}
+  }
+
+  private fun silenceIncomingAlerts() {
+    if (alertsSilenced) return
+    try {
+      val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+      prevRingerMode = am.ringerMode
+      try {
+        am.adjustStreamVolume(AudioManager.STREAM_RING, AudioManager.ADJUST_MUTE, 0)
+        am.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_MUTE, 0)
+      } catch (_: Exception) {}
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        if (nm != null && nm.isNotificationPolicyAccessGranted) {
+          am.ringerMode = AudioManager.RINGER_MODE_SILENT
+        }
+      } else {
+        am.ringerMode = AudioManager.RINGER_MODE_SILENT
+      }
+      alertsSilenced = true
+    } catch (_: Exception) {}
+  }
+
+  private fun restoreIncomingAlerts() {
+    if (!alertsSilenced) return
+    alertsSilenced = false
+    try {
+      val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+      try {
+        am.adjustStreamVolume(AudioManager.STREAM_RING, AudioManager.ADJUST_UNMUTE, 0)
+        am.adjustStreamVolume(AudioManager.STREAM_NOTIFICATION, AudioManager.ADJUST_UNMUTE, 0)
+      } catch (_: Exception) {}
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        if (nm != null && nm.isNotificationPolicyAccessGranted) {
+          am.ringerMode = prevRingerMode
+        }
+      } else {
+        am.ringerMode = prevRingerMode
+      }
+    } catch (_: Exception) {}
+  }
+
   private fun startBroadcast() {
     if (targetRtmpUrl.isBlank()) {
       emitStatus("failed", "Missing RTMP Stream URL")
       return
     }
     if (rtmpCamera.isStreaming) return
+    setKeepScreenFlag(true)
+    silenceIncomingAlerts()
     try {
       val facing = if (currentFacing == "front") CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
       val rotation = if (targetOrientation == "landscape") 0 else CameraHelper.getCameraOrientation(context)
@@ -187,6 +253,7 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
   private fun stopBroadcast() {
     val wasActive = hasStartedOnce || rtmpCamera.isStreaming
     hasStartedOnce = false
+    restoreIncomingAlerts()
     try {
       if (rtmpCamera.isStreaming) {
         rtmpCamera.stopStream()
@@ -199,6 +266,7 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
 
   override fun surfaceCreated(holder: SurfaceHolder) {
     surfaceReady = true
+    setKeepScreenFlag(true)
     try {
       // Open camera preview immediately so user can adjust angle in portrait/landscape; live starts only on Start Live
       if (!rtmpCamera.isOnPreview) {
@@ -216,6 +284,8 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
 
   override fun surfaceDestroyed(holder: SurfaceHolder) {
     surfaceReady = false
+    setKeepScreenFlag(false)
+    restoreIncomingAlerts()
     try {
       if (rtmpCamera.isStreaming) rtmpCamera.stopStream()
       if (rtmpCamera.isOnPreview) rtmpCamera.stopPreview()

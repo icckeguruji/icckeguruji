@@ -478,13 +478,6 @@ class AcademicRepository {
         this.readStorageKey('icc_students'),
         this.readStorageKey('icc_teachers'),
       ]);
-        sLecs = localStorage.getItem('icc_recorded_lectures');
-        sLive = localStorage.getItem('icc_live_classes');
-        sMats = localStorage.getItem('icc_study_materials');
-        sPayments = localStorage.getItem('icc_payments');
-        sStudents = localStorage.getItem('icc_students');
-        sTeachers = localStorage.getItem('icc_teachers');
-      }
 
       if (rawDeleted) {
         const arr = JSON.parse(rawDeleted);
