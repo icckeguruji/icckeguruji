@@ -88,10 +88,12 @@ export function AppUpdateModal() {
             )}
           </View>
 
-          {/* Hindi Title Banner */}
+          {/* Title Banner (Hindi / English based on selected tab) */}
           <View style={styles.titleBanner}>
             <Text style={styles.titleBannerText}>
-              {titleHi && !/[\u0900-\u097F]/.test(titleHi) ? titleHi : `New Official Update Available (v${latestVersion})`}
+              {activeLangTab === 'hi'
+                ? titleHi || `नया आधिकारिक अपडेट उपलब्ध है (v${latestVersion})`
+                : `New Official Update Available (v${latestVersion})`}
             </Text>
           </View>
 

@@ -17,6 +17,8 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 20
 
       - name: Set up Node.js 20
         uses: actions/setup-node@v4
@@ -49,8 +51,94 @@ jobs:
             j.expo.android.versionCode = $VER_CODE;
             fs.writeFileSync(p, JSON.stringify(j, null, 2));
           "
-          git log -5 --pretty=format:"%s" > /tmp/changelog.txt
-          cat /tmp/changelog.txt
+          BEFORE_SHA="${{ github.event.before }}"
+          CURR_SHA="${{ github.sha }}"
+          if [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
+            git log --pretty=format:"%s" "$BEFORE_SHA..$CURR_SHA" > /tmp/changelog_raw.txt
+          else
+            git log -1 --pretty=format:"%s" > /tmp/changelog_raw.txt
+          fi
+          if [ ! -s /tmp/changelog_raw.txt ]; then
+            git log -1 --pretty=format:"%s" > /tmp/changelog_raw.txt
+          fi
+          node -e '
+            const fs = require("fs");
+            const raw = fs.readFileSync("/tmp/changelog_raw.txt", "utf8")
+              .split("\n")
+              .map(s => s.trim())
+              .filter(Boolean)
+              .filter(s => !/^Merge /i.test(s));
+
+            const cleanMsg = (s) => s
+              .replace(/^(feat|fix|chore|refactor|perf|docs|style|build|ci)(\([^)]*\))?:\s*/i, "")
+              .trim();
+
+            const splitItems = [];
+            for (const line of raw) {
+              const cleaned = cleanMsg(line);
+              if (!cleaned) continue;
+              // Split comma-separated multi-fix commits into clear individual bullets
+              const parts = cleaned.split(/,\s+(?:and\s+)?|\s+and\s+/i).map(p => p.trim()).filter(p => p.length > 3);
+              if (parts.length > 1) {
+                for (const p of parts) {
+                  splitItems.push(p.charAt(0).toUpperCase() + p.slice(1));
+                }
+              } else {
+                splitItems.push(cleaned.charAt(0).toUpperCase() + cleaned.slice(1));
+              }
+            }
+
+            const enList = [...new Set(splitItems)].slice(0, 8);
+            if (enList.length === 0) enList.push("Latest app improvements and bug fixes");
+
+            const fallbackHi = (txt) => {
+              const t = txt.toLowerCase();
+              if (t.includes("pdf")) return "पीडीएफ अपलोड और व्यूअर को ठीक किया गया (सही पीडीएफ खुलेगा)";
+              if (t.includes("landscape") || t.includes("fullscreen") || t.includes("portrait")) return "लाइव कैमरा को पोर्ट्रेट और लैंडस्केप फुल-स्क्रीन में फिट किया गया";
+              if (t.includes("zoom")) return "लाइव कैमरा में ज़ूम इन/ज़ूम आउट सुविधा जोड़ी गई";
+              if (t.includes("schedule")) return "तारीख और समय के साथ लाइव क्लास शेड्यूल करने की सुविधा";
+              if (t.includes("echo") || t.includes("mute") || t.includes("speaker")) return "ब्रॉडकास्टर मोबाइल पर लाइव ऑडियो इको बंद किया गया";
+              if (t.includes("thumbnail")) return "शेड्यूल्ड लाइव थंबनेल को साफ़ दिखाया गया";
+              if (t.includes("playlist") || t.includes("lecture")) return "लेक्चर प्लेलिस्ट वीडियो स्विचिंग को ठीक किया गया";
+              if (t.includes("count") || t.includes("delete")) return "क्लास और विषय में वीडियो/नोट्स की सही गिनती अपडेट की गई";
+              if (t.includes("camera")) return "लाइव कैमरा और फ्रंट/बैक स्विच को बेहतर बनाया गया";
+              return "ऐप में नए सुधार और बग फिक्स: " + txt;
+            };
+
+            async function toHindi(text) {
+              try {
+                const url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=hi&dt=t&q=" + encodeURIComponent(text);
+                const res = await fetch(url);
+                if (res.ok) {
+                  const data = await res.json();
+                  if (Array.isArray(data) && Array.isArray(data[0])) {
+                    const hi = data[0].map(seg => seg && seg[0] ? seg[0] : "").join("").trim();
+                    if (hi && /[\u0900-\u097F]/.test(hi)) return hi;
+                  }
+                }
+              } catch {}
+              return fallbackHi(text);
+            }
+
+            (async () => {
+              const hiList = [];
+              for (const item of enList) {
+                hiList.push(await toHindi(item));
+              }
+              fs.writeFileSync("/tmp/changelog_en.json", JSON.stringify(enList));
+              fs.writeFileSync("/tmp/changelog_hi.json", JSON.stringify(hiList));
+              const mdBody = [
+                "**What\x27s New (English):**",
+                ...enList.map(i => "- " + i),
+                "",
+                "**नया क्या है (हिंदी):**",
+                ...hiList.map(i => "- " + i)
+              ].join("\n");
+              fs.writeFileSync("/tmp/release_notes.md", mdBody);
+              console.log("EN:", enList);
+              console.log("HI:", hiList);
+            })();
+          '
 
       - name: Generate Android Native Project (Expo Prebuild)
         run: |
@@ -130,13 +218,7 @@ jobs:
         with:
           tag_name: v${{ steps.ver.outputs.version_name }}
           name: "IDEAL COACHING CENTRE App v${{ steps.ver.outputs.version_name }}"
-          body: |
-            ### 📱 IDEAL COACHING CENTRE — Student & Director Android App
-            Official Release v${{ steps.ver.outputs.version_name }} (Build ${{ steps.ver.outputs.version_code }})
-
-            **What's New:**
-            - Latest improvements, dark mode, AI Quiz, live classes & performance upgrades.
-            - Download `ideal-coaching-release.apk` below and install on any Android phone (Android 7.0+).
+          body_path: /tmp/release_notes.md
           files: dist/ideal-coaching-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -146,7 +228,8 @@ jobs:
         run: |
           node -e '
             const fs = require("fs");
-            const lines = fs.readFileSync("/tmp/changelog.txt", "utf8").split("\n").map(s => s.trim()).filter(Boolean);
+            const enLines = JSON.parse(fs.readFileSync("/tmp/changelog_en.json", "utf8"));
+            const hiLines = JSON.parse(fs.readFileSync("/tmp/changelog_hi.json", "utf8"));
             const verName = "${{ steps.ver.outputs.version_name }}";
             const verCode = Number("${{ steps.ver.outputs.version_code }}");
             const apkUrl = "https://github.com/${{ github.repository }}/releases/download/v" + verName + "/ideal-coaching-release.apk";
@@ -162,8 +245,8 @@ jobs:
                 release_date: new Date().toISOString().split("T")[0],
                 title_en: "New Update Available (v" + verName + ")",
                 title_hi: "नया आधिकारिक अपडेट उपलब्ध है (v" + verName + ")",
-                changelog_en: lines.length ? lines : ["Performance improvements and bug fixes"],
-                changelog_hi: lines.length ? lines : ["बेहतर परफॉर्मेंस एवं बग फिक्स"]
+                changelog_en: enLines.length ? enLines : ["Performance improvements and bug fixes"],
+                changelog_hi: hiLines.length ? hiLines : ["बेहतर परफॉर्मेंस एवं बग फिक्स"]
               },
               updated_at: new Date().toISOString()
             };
