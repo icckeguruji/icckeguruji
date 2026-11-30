@@ -367,7 +367,7 @@ export default function StudentProfileScreen() {
 
   const handleDeleteStudent = (student: UserProfile) => {
     Alert.alert(
-      'Delete Student / विद्यार्थी को हटाएं',
+      'Delete Student',
       `Are you sure you want to delete "${student.full_name}" (@${student.username}) from the database?`,
       [
         { text: 'Cancel', style: 'cancel' },

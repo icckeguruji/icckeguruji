@@ -162,7 +162,7 @@ export default function AdminGoLiveScreen() {
       if (!rtmp) {
         Alert.alert(
           'Stream Key Missing',
-          'Is scheduled class ki RTMP key is device par saved nahi hai. Naya YouTube Live create karein.'
+          'RTMP stream key for this scheduled class is not saved on this device. Please create a new YouTube Live.'
         );
         return;
       }
@@ -380,7 +380,7 @@ export default function AdminGoLiveScreen() {
       if (scheduleMode === 'later') {
         Alert.alert(
           'Live Scheduled!',
-          `Saved for ${scheduledDisplay}. Jab live shuru karna ho, neeche "Scheduled Live Classes" mein "Start Live" par click karein.`
+          `Live class scheduled for ${scheduledDisplay}. Tap "Start Live" in Scheduled Live Classes below when you are ready to go live.`
         );
       } else {
         setActiveBroadcast({
@@ -763,7 +763,7 @@ export default function AdminGoLiveScreen() {
                     if (!rtmp) {
                       Alert.alert(
                         'Stream Key Missing',
-                        'Is scheduled class ki RTMP key is device par saved nahi hai. Naya YouTube Live create karein.'
+                        'RTMP stream key for this scheduled class is not saved on this device. Please create a new YouTube Live.'
                       );
                       return;
                     }

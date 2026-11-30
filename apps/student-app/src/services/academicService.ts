@@ -1774,6 +1774,18 @@ class AcademicRepository {
 
     if (item?.youtube_video_id) {
       this.deleteYouTubeVideo(item.youtube_video_id).catch(() => {});
+      // Also remove any promoted/matching live_classes entry with the same YouTube ID
+      const matchingLives = this.liveClasses.filter((l) => l.youtube_video_id === item.youtube_video_id);
+      for (const ml of matchingLives) {
+        this.deletedIds.add(ml.id);
+        if (isSupabaseConfigured && isValidUUID(ml.id)) {
+          supabase.from('live_classes').delete().eq('id', ml.id).then(() => {}, () => {});
+        }
+      }
+      if (matchingLives.length > 0) {
+        this.liveClasses = this.liveClasses.filter((l) => l.youtube_video_id !== item.youtube_video_id);
+        await this.persist('icc_live_classes', this.liveClasses);
+      }
     }
 
     this.deletedIds.add(id);
@@ -2011,6 +2023,18 @@ class AcademicRepository {
 
     if (item?.youtube_video_id) {
       this.deleteYouTubeVideo(item.youtube_video_id).catch(() => {});
+      // Also remove any matching recorded_lectures entry with the same YouTube ID
+      const matchingLecs = this.lectures.filter((l) => l.youtube_video_id === item.youtube_video_id);
+      for (const ml of matchingLecs) {
+        this.deletedIds.add(ml.id);
+        if (isSupabaseConfigured && isValidUUID(ml.id)) {
+          supabase.from('recorded_lectures').delete().eq('id', ml.id).then(() => {}, () => {});
+        }
+      }
+      if (matchingLecs.length > 0) {
+        this.lectures = this.lectures.filter((l) => l.youtube_video_id !== item.youtube_video_id);
+        await this.persist('icc_recorded_lectures', this.lectures);
+      }
     }
 
     this.deletedIds.add(id);

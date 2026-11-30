@@ -88,52 +88,31 @@ export function AppUpdateModal() {
             )}
           </View>
 
-          {/* Title Banner (Hindi / English based on selected tab) */}
+          {/* Hindi Title Banner */}
           <View style={styles.titleBanner}>
             <Text style={styles.titleBannerText}>
-              {activeLangTab === 'hi'
-                ? titleHi || `नया आधिकारिक अपडेट उपलब्ध है (v${latestVersion})`
-                : `New Official Update Available (v${latestVersion})`}
+              {titleHi || `नया आधिकारिक अपडेट उपलब्ध है (v${latestVersion})`}
             </Text>
           </View>
 
-          {/* Release Highlights */}
+          {/* Release Highlights (Hindi Only) */}
           <View style={styles.langToggleRow}>
-            <Text style={styles.notesHeading}>📋 नया क्या है / What&apos;s New:</Text>
+            <Text style={styles.notesHeading}>📋 नया क्या है (हिंदी):</Text>
           </View>
 
-          {/* Release Highlights / Changelog List (Both Hindi & English) */}
+          {/* Release Highlights / Changelog List (Hindi Only) */}
           <View style={styles.notesBox}>
             <ScrollView style={{ maxHeight: 190 }} showsVerticalScrollIndicator={true}>
-              {changelogHi && changelogHi.length > 0 && (
-                <View style={{ marginBottom: 10 }}>
-                  <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#1E40AF', marginBottom: 5 }}>
-                    हिंदी (Hindi):
-                  </Text>
-                  {changelogHi.map((item, idx) => (
-                    <View key={`hi-${idx}`} style={styles.changelogItem}>
-                      <CheckCircle2 size={13} color="#10B981" style={{ marginTop: 2, flexShrink: 0 }} />
-                      <Text style={styles.changelogItemText}>{item}</Text>
-                    </View>
-                  ))}
-                </View>
-              )}
-              {changelogEn && changelogEn.length > 0 && (
-                <View>
-                  <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#1E40AF', marginBottom: 5 }}>
-                    English:
-                  </Text>
-                  {changelogEn.map((item, idx) => (
-                    <View key={`en-${idx}`} style={styles.changelogItem}>
-                      <CheckCircle2 size={13} color="#2563EB" style={{ marginTop: 2, flexShrink: 0 }} />
-                      <Text style={styles.changelogItemText}>{item}</Text>
-                    </View>
-                  ))}
-                </View>
-              )}
-              {(!changelogHi || changelogHi.length === 0) && (!changelogEn || changelogEn.length === 0) && (
+              {changelogHi && changelogHi.length > 0 ? (
+                changelogHi.map((item, idx) => (
+                  <View key={`hi-${idx}`} style={styles.changelogItem}>
+                    <CheckCircle2 size={13} color="#10B981" style={{ marginTop: 2, flexShrink: 0 }} />
+                    <Text style={styles.changelogItemText}>{item}</Text>
+                  </View>
+                ))
+              ) : (
                 <Text style={styles.notesText}>
-                  नए सुधार और बग फिक्स • Latest improvements and bug fixes.
+                  ऐप में नए सुधार, लाइव क्लास और बग फिक्स किए गए।
                 </Text>
               )}
             </ScrollView>

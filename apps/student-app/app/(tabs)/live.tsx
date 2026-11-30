@@ -406,7 +406,7 @@ export default function StudentLiveScreen() {
                   {selectedStream.title}
                 </Text>
                 <Text style={{ color: '#94A3B8', fontSize: 11.5, textAlign: 'center' }}>
-                  Speaker echo rokne ke liye broadcaster device par live video playback band rakha gaya hai.
+                  Live playback is muted on this broadcaster device to prevent speaker echo.
                 </Text>
                 <TouchableOpacity
                   style={{ backgroundColor: '#2563EB', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 }}

@@ -154,6 +154,59 @@ export default function CourseDetailsScreen() {
   // Content tab inside chapter: 'live' | 'videos' | 'notes'
   const [chapterContentTab, setChapterContentTab] = useState<'live' | 'videos' | 'notes'>('videos');
 
+  useEffect(() => {
+    const unsub = academicService.subscribe(() => {
+      setRecordedLectures((prev) =>
+        prev.filter((l) => academicService.lectures.some((al) => al.id === l.id))
+      );
+      setStudyMaterials((prev) =>
+        prev.filter((m) => academicService.materials.some((am) => am.id === m.id))
+      );
+      setLiveClasses((prev) =>
+        prev.filter((lc) => academicService.liveClasses.some((al) => al.id === lc.id))
+      );
+    });
+    return () => unsub();
+  }, []);
+
+  const handleDeleteLectureInCourse = (lectureId: string) => {
+    Alert.alert('Delete Video', 'Are you sure you want to delete this video lecture everywhere?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await academicService.deleteRecordedLecture(lectureId);
+            setRecordedLectures((prev) => prev.filter((l) => l.id !== lectureId));
+            Alert.alert('Deleted', 'Video lecture deleted from chapter and YouTube.');
+          } catch (e: any) {
+            Alert.alert('Delete Error', e?.message || 'Could not delete video lecture.');
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleDeleteMaterialInCourse = (matId: string) => {
+    Alert.alert('Delete PDF', 'Are you sure you want to delete this PDF note everywhere?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await academicService.deleteStudyMaterial(matId);
+            setStudyMaterials((prev) => prev.filter((m) => m.id !== matId));
+            Alert.alert('Deleted', 'PDF study material deleted.');
+          } catch (e: any) {
+            Alert.alert('Delete Error', e?.message || 'Could not delete PDF study material.');
+          }
+        },
+      },
+    ]);
+  };
+
   // Academic data states
   const [subjects, setSubjects] = useState<AcademicSubject[]>([]);
   const [chapters, setChapters] = useState<AcademicChapter[]>([]);
@@ -1162,6 +1215,17 @@ export default function CourseDetailsScreen() {
                             ⏱️ {Math.round(lec.duration_seconds / 60)} Mins · High-Definition In-App Player
                           </Text>
                         </View>
+                        {isAdmin && (
+                          <TouchableOpacity
+                            onPress={(e) => {
+                              e.stopPropagation();
+                              handleDeleteLectureInCourse(lec.id);
+                            }}
+                            style={{ padding: 6, marginRight: 4 }}
+                          >
+                            <Trash2 size={16} color="#EF4444" />
+                          </TouchableOpacity>
+                        )}
                         <ChevronRight size={18} color={theme.textMuted} />
                       </TouchableOpacity>
                     ))
@@ -1213,6 +1277,17 @@ export default function CourseDetailsScreen() {
                         <View style={styles.openPill}>
                           <Text style={styles.openPillText}>Read</Text>
                         </View>
+                        {isAdmin && (
+                          <TouchableOpacity
+                            onPress={(e) => {
+                              e.stopPropagation();
+                              handleDeleteMaterialInCourse(mat.id);
+                            }}
+                            style={{ padding: 6, marginLeft: 6 }}
+                          >
+                            <Trash2 size={16} color="#EF4444" />
+                          </TouchableOpacity>
+                        )}
                       </TouchableOpacity>
                     ))
                   )}
