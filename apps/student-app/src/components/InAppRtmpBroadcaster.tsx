@@ -43,7 +43,9 @@ interface InAppRtmpBroadcasterProps {
   rtmpUrl: string;
   orientation?: 'portrait' | 'landscape';
   isFullscreen?: boolean;
+  autoStart?: boolean;
   onToggleOrientation?: () => void;
+  onStreamStartPressed?: () => void;
   onLiveStarted?: () => void;
   onLiveStopped?: () => void;
 }
@@ -52,7 +54,9 @@ export function InAppRtmpBroadcaster({
   rtmpUrl,
   orientation = 'portrait',
   isFullscreen = false,
+  autoStart = false,
   onToggleOrientation,
+  onStreamStartPressed,
   onLiveStarted,
   onLiveStopped,
 }: InAppRtmpBroadcasterProps) {
@@ -64,6 +68,7 @@ export function InAppRtmpBroadcaster({
   const [statusMsg, setStatusMsg] = useState('Camera Off • Ready');
   const [streamState, setStreamState] = useState<'idle' | 'connecting' | 'live' | 'failed'>('idle');
   const streamingRef = useRef(false);
+  const autoStartedRef = useRef(false);
 
   useEffect(() => {
     streamingRef.current = streaming;
@@ -82,6 +87,16 @@ export function InAppRtmpBroadcaster({
       })
       .catch(() => setHasPermission(false));
   }, []);
+
+  useEffect(() => {
+    if (autoStart && hasPermission && !autoStartedRef.current && rtmpUrl) {
+      autoStartedRef.current = true;
+      setStreamState('connecting');
+      setStatusMsg('Opening Camera...');
+      setStreaming(true);
+      onStreamStartPressed?.();
+    }
+  }, [autoStart, hasPermission, rtmpUrl]);
 
   const handleZoomOut = () => {
     setZoomLevel((prev) => Math.max(1.0, Number((prev - 0.5).toFixed(1))));
@@ -260,6 +275,7 @@ export function InAppRtmpBroadcaster({
               setStreamState('connecting');
               setStatusMsg('Opening Camera...');
               setStreaming(true);
+              onStreamStartPressed?.();
             }}
             activeOpacity={0.85}
           >
@@ -310,7 +326,10 @@ const styles = StyleSheet.create({
   },
   cameraBoxFullscreen: {
     flex: 1,
+    width: '100%',
     height: '100%',
+    aspectRatio: undefined,
+    maxHeight: undefined,
   },
   cameraOffOverlay: {
     flex: 1,

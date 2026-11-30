@@ -14,6 +14,7 @@ import {
   Image,
   Platform,
   StatusBar,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -35,7 +36,12 @@ const CLASS_FILTERS = ['All', 'Class 10', 'Class 12', 'Class 11', 'Class 9', 'Cl
 
 export default function AdminGoLiveScreen() {
   const router = useRouter();
-  const { yt_token } = useLocalSearchParams<{ yt_token?: string }>();
+  const { yt_token, liveClassId, autoStart } = useLocalSearchParams<{
+    yt_token?: string;
+    liveClassId?: string;
+    autoStart?: string;
+  }>();
+  const { width: winWidth, height: winHeight } = useWindowDimensions();
   const theme = useAppTheme();
   const isDark = theme.isDark;
 
@@ -67,6 +73,7 @@ export default function AdminGoLiveScreen() {
   const [isDateTimePickerOpen, setIsDateTimePickerOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [scheduledLives, setScheduledLives] = useState<LiveClass[]>([]);
+  const [autoStartBroadcaster, setAutoStartBroadcaster] = useState(false);
   const transitionInFlightRef = useRef<string | null>(null);
 
   const saveRtmpDetails = async (videoId: string, rtmpUrl: string, streamKey: string, watchUrl: string) => {
@@ -139,11 +146,37 @@ export default function AdminGoLiveScreen() {
 
   useEffect(() => {
     return () => {
+      academicService.setActiveBroadcastVideoId(null);
       if (Platform.OS !== 'web') {
         ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!liveClassId) return;
+    academicService.getLiveClasses().then(async (all) => {
+      const target = all.find((l) => l.id === liveClassId);
+      if (!target) return;
+      const rtmp = await loadRtmpDetails(target.youtube_video_id);
+      if (!rtmp) {
+        Alert.alert(
+          'Stream Key Missing',
+          'Is scheduled class ki RTMP key is device par saved nahi hai. Naya YouTube Live create karein.'
+        );
+        return;
+      }
+      setAutoStartBroadcaster(autoStart === '1');
+      setActiveBroadcast({
+        videoId: target.youtube_video_id,
+        rtmpUrl: rtmp.rtmpUrl,
+        streamKey: rtmp.streamKey,
+        watchUrl: rtmp.watchUrl,
+        liveClassId: target.id,
+        state: target.status === 'live' ? 'live' : 'ready',
+      });
+    });
+  }, [liveClassId, autoStart]);
 
   const saveTokenLocally = async (tok: string) => {
     setStoredYtToken(tok);
@@ -471,7 +504,12 @@ export default function AdminGoLiveScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={isLandscapeFullscreen ? { flex: 1 } : styles.scroll}
+        style={{ flex: 1 }}
+        contentContainerStyle={
+          isLandscapeFullscreen
+            ? { width: winWidth, height: winHeight, padding: 0, margin: 0 }
+            : styles.scroll
+        }
         scrollEnabled={!isLandscapeFullscreen}
       >
         {/* YouTube Connection Card & Setup Form (hidden in landscape fullscreen without unmounting) */}
@@ -779,9 +817,19 @@ export default function AdminGoLiveScreen() {
               }
               orientation={orientation}
               isFullscreen={isLandscapeFullscreen}
+              autoStart={autoStartBroadcaster}
               onToggleOrientation={handleToggleOrientation}
-              onLiveStarted={() => handleTransition('live')}
-              onLiveStopped={() => handleTransition('complete')}
+              onStreamStartPressed={() => {
+                academicService.setActiveBroadcastVideoId(activeBroadcast.videoId);
+              }}
+              onLiveStarted={() => {
+                academicService.setActiveBroadcastVideoId(activeBroadcast.videoId);
+                handleTransition('live');
+              }}
+              onLiveStopped={() => {
+                academicService.setActiveBroadcastVideoId(null);
+                handleTransition('complete');
+              }}
             />
             <View style={isLandscapeFullscreen ? { display: 'none' } : { gap: 4 }}>
               <Text style={[styles.cardSub, { color: theme.textSecondary }]}>

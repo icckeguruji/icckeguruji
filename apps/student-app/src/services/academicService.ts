@@ -356,6 +356,12 @@ class AcademicRepository {
   private teachers: Teacher[] = [...defaultTeachersList];
   private listeners: Set<() => void> = new Set();
   private deletedIds: Set<string> = new Set();
+  public activeBroadcastVideoId: string | null = null;
+
+  setActiveBroadcastVideoId(videoId: string | null) {
+    this.activeBroadcastVideoId = videoId;
+    this.notify();
+  }
   private isLoaded: boolean = false;
   private loadPromise: Promise<void> | null = null;
   private syncPromise: Promise<void> | null = null;

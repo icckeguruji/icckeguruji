@@ -13,7 +13,7 @@ import {
   Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { CleanVideoPlayer } from '../../src/components/CleanVideoPlayer';
 import {
   Radio,
@@ -72,6 +72,7 @@ const CLASSES_LIST = [
 ];
 
 export default function StudentLiveScreen() {
+  const router = useRouter();
   const { user } = useAuthStore();
   const theme = useAppTheme();
   const isDark = theme.isDark;
@@ -86,7 +87,10 @@ export default function StudentLiveScreen() {
   const [liveClasses, setLiveClasses] = useState<LiveClass[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
   const [selectedStream, setSelectedStream] = useState<LiveClass | null>(null);
-  const [playing, setPlaying] = useState(true);
+  const [playing, setPlaying] = useState(!isAdmin);
+  const [activeBroadcastVideoId, setActiveBroadcastVideoId] = useState<string | null>(
+    academicService.activeBroadcastVideoId
+  );
 
   // In-App Live Doubts / Chat state
   const [chatMessages, setChatMessages] = useState<LiveChatMessage[]>([
@@ -129,6 +133,7 @@ export default function StudentLiveScreen() {
   });
 
   const loadLocalData = useCallback(async () => {
+    setActiveBroadcastVideoId(academicService.activeBroadcastVideoId);
     try {
       const [lives, subs] = await Promise.all([
         academicService.getLiveClasses(),
@@ -386,8 +391,32 @@ export default function StudentLiveScreen() {
       {selectedStream && (
         <View style={styles.playerWrapper}>
           <View style={styles.playerContainer}>
-            {selectedStream.status === 'scheduled' ? (
-              <View style={{ width: '100%', height: 210, backgroundColor: '#0F172A', position: 'relative' }}>
+            {selectedStream.status === 'live' &&
+            (activeBroadcastVideoId === selectedStream.youtube_video_id || (isAdmin && !playing)) ? (
+              <View style={{ width: '100%', height: 210, backgroundColor: '#0F172A', alignItems: 'center', justifyContent: 'center', padding: 18, gap: 10 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#DC2626', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999 }}>
+                  <Radio size={13} color="#FFFFFF" />
+                  <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>
+                    {activeBroadcastVideoId === selectedStream.youtube_video_id
+                      ? 'LIVE BROADCASTING FROM THIS DEVICE'
+                      : 'ADMIN LIVE STREAM (AUDIO MUTED)'}
+                  </Text>
+                </View>
+                <Text style={{ color: '#E2E8F0', fontSize: 13, fontWeight: '700', textAlign: 'center' }} numberOfLines={2}>
+                  {selectedStream.title}
+                </Text>
+                <Text style={{ color: '#94A3B8', fontSize: 11.5, textAlign: 'center' }}>
+                  Speaker echo rokne ke liye broadcaster device par live video playback band rakha gaya hai.
+                </Text>
+                <TouchableOpacity
+                  style={{ backgroundColor: '#2563EB', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8 }}
+                  onPress={() => router.push(`/admin/go-live?liveClassId=${selectedStream.id}` as any)}
+                >
+                  <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800' }}>Open Live Camera</Text>
+                </TouchableOpacity>
+              </View>
+            ) : selectedStream.status === 'scheduled' ? (
+              <View style={{ width: '100%', height: 210, backgroundColor: '#0F172A' }}>
                 <Image
                   source={{
                     uri:
@@ -395,41 +424,8 @@ export default function StudentLiveScreen() {
                       `https://i.ytimg.com/vi/${selectedStream.youtube_video_id}/hqdefault.jpg`,
                   }}
                   style={{ width: '100%', height: '100%' }}
-                  resizeMode="cover"
+                  resizeMode="contain"
                 />
-                <View
-                  style={{
-                    ...StyleSheet.absoluteFillObject,
-                    backgroundColor: 'rgba(15, 23, 42, 0.62)',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: 16,
-                    gap: 8,
-                  }}
-                >
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 6,
-                      backgroundColor: '#2563EB',
-                      paddingHorizontal: 12,
-                      paddingVertical: 5,
-                      borderRadius: 999,
-                    }}
-                  >
-                    <Clock size={13} color="#FFFFFF" />
-                    <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>
-                      SCHEDULED LIVE CLASS
-                    </Text>
-                  </View>
-                  <Text style={{ color: '#FFFFFF', fontSize: 15, fontWeight: '800', textAlign: 'center' }} numberOfLines={2}>
-                    {selectedStream.title}
-                  </Text>
-                  <Text style={{ color: '#FDE68A', fontSize: 12.5, fontWeight: '700', textAlign: 'center' }}>
-                    🕒 Starts at {formatIST(selectedStream.scheduled_at)}
-                  </Text>
-                </View>
               </View>
             ) : (
               <CleanVideoPlayer
@@ -440,10 +436,12 @@ export default function StudentLiveScreen() {
               />
             )}
 
-            {/* Dynamic Anti-Piracy Watermark Overlay */}
-            <View style={styles.watermarkContainer} pointerEvents="none">
-              <Text style={styles.watermarkText}>{studentWatermark}</Text>
-            </View>
+            {/* Dynamic Anti-Piracy Watermark Overlay (only during video playback, never on thumbnail) */}
+            {selectedStream.status !== 'scheduled' && (
+              <View style={styles.watermarkContainer} pointerEvents="none">
+                <Text style={styles.watermarkText}>{studentWatermark}</Text>
+              </View>
+            )}
           </View>
 
           {/* Active Stream Info Bar */}
@@ -641,10 +639,12 @@ export default function StudentLiveScreen() {
                     {item.status === 'scheduled' && (
                       <TouchableOpacity
                         style={styles.startLiveBtn}
-                        onPress={() => handleUpdateStatus(item.id, 'live')}
+                        onPress={() =>
+                          router.push(`/admin/go-live?liveClassId=${item.id}&autoStart=1` as any)
+                        }
                       >
                         <Radio size={13} color="#FFFFFF" />
-                        <Text style={styles.startLiveBtnText}>🔴 Start Live Stream</Text>
+                        <Text style={styles.startLiveBtnText}>🔴 Start Live (Camera)</Text>
                       </TouchableOpacity>
                     )}
 
