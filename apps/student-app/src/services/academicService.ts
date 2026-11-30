@@ -2392,21 +2392,33 @@ class AcademicRepository {
   // --- DIRECTOR CONTROLS: STUDENTS ---
   async getStudents(): Promise<UserProfile[]> {
     await this.ensureLoaded();
-    try {
-      const remote = await fetchDirectRest<UserProfile[]>('profiles?select=*&order=created_at.desc');
-      if (Array.isArray(remote)) {
-        this.students = remote;
-        this.persist('icc_students', this.students).catch(() => {});
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('*')
+          .order('created_at', { ascending: false });
+        if (!error && Array.isArray(data) && data.length > 0) {
+          this.students = data;
+          this.persist('icc_students', this.students).catch(() => {});
+        } else {
+          const remote = await fetchDirectRest<UserProfile[]>('profiles?select=*&order=created_at.desc');
+          if (Array.isArray(remote) && remote.length > 0) {
+            this.students = remote;
+            this.persist('icc_students', this.students).catch(() => {});
+          }
+        }
+      } catch (e) {
+        console.warn('getStudents fetch fallback:', e);
       }
-    } catch (e) {
-      console.warn('getStudents fetchDirectRest fallback:', e);
     }
     return this.students.filter(
       (s) =>
         !this.isDeleted(s.id) &&
         s.username !== 'badesir' &&
         s.email !== 'icckeguruji@gmail.com' &&
-        (s as any).role !== 'admin'
+        (s as any).role !== 'admin' &&
+        (s as any).role !== 'super_admin'
     );
   }
 

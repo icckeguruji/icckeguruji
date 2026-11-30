@@ -1060,23 +1060,25 @@ export default function StudentProfileScreen() {
             <ChevronRight size={18} color={theme.textMuted} />
           </TouchableOpacity>
 
-          {/* Link WhatsApp Account */}
-          <TouchableOpacity
-            style={styles.menuItem}
-            onPress={handleGenerateWaToken}
-            disabled={waTokenLoading}
-          >
-            <View style={styles.menuLeft}>
-              <View style={[styles.iconBox, { backgroundColor: '#ECFDF5' }]}>
-                <MessageSquare size={18} color="#059669" />
+          {/* Link WhatsApp Account (Admin Only: for AI Chatbot & Student Notifications) */}
+          {isAdmin && (
+            <TouchableOpacity
+              style={styles.menuItem}
+              onPress={handleGenerateWaToken}
+              disabled={waTokenLoading}
+            >
+              <View style={styles.menuLeft}>
+                <View style={[styles.iconBox, { backgroundColor: '#ECFDF5' }]}>
+                  <MessageSquare size={18} color="#059669" />
+                </View>
+                <View>
+                  <Text style={[styles.menuItemText, { color: theme.text }]}>Link Admin WhatsApp Bot</Text>
+                  <Text style={[styles.menuItemSub, { color: theme.textSecondary }]}>Link official number for AI chatbot & alerts</Text>
+                </View>
               </View>
-              <View>
-                <Text style={[styles.menuItemText, { color: theme.text }]}>Link WhatsApp AI Assistant</Text>
-                <Text style={[styles.menuItemSub, { color: theme.textSecondary }]}>Get live class alerts & notes on WhatsApp</Text>
-              </View>
-            </View>
-            <ChevronRight size={18} color={theme.textMuted} />
-          </TouchableOpacity>
+              <ChevronRight size={18} color={theme.textMuted} />
+            </TouchableOpacity>
+          )}
 
           {/* DRM & Security Info */}
           <TouchableOpacity
@@ -1546,13 +1548,14 @@ export default function StudentProfileScreen() {
         </View>
       </Modal>
 
-      {/* 4. WHATSAPP ACCOUNT LINKING MODAL */}
-      <Modal
-        visible={isWhatsAppModalOpen}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setIsWhatsAppModalOpen(false)}
-      >
+      {/* 4. WHATSAPP ACCOUNT LINKING MODAL (ADMIN ONLY) */}
+      {isAdmin && (
+        <Modal
+          visible={isWhatsAppModalOpen}
+          animationType="slide"
+          transparent={true}
+          onRequestClose={() => setIsWhatsAppModalOpen(false)}
+        >
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: isDark ? '#121212' : '#FFFFFF', borderColor: isDark ? '#27272A' : '#E2E8F0', borderWidth: isDark ? 1 : 0 }]}>
             <View style={[styles.modalHeader, { backgroundColor: isDark ? '#000000' : '#F8FAFC', borderBottomColor: isDark ? '#27272A' : '#E2E8F0' }]}>
@@ -1567,7 +1570,7 @@ export default function StudentProfileScreen() {
 
             <View style={[styles.modalBody, { paddingVertical: 16 }]}>
               <Text style={{ fontSize: 13, color: theme.textSecondary, lineHeight: 18, marginBottom: 14 }}>
-                Send this secure verification code to the IDEAL COACHING CENTRE WhatsApp bot to link your student profile.
+                Send this secure verification code from the official Admin WhatsApp number to link the AI Chatbot and student notifications.
               </Text>
 
               {waLinkToken ? (
@@ -1610,6 +1613,7 @@ export default function StudentProfileScreen() {
           </View>
         </View>
       </Modal>
+      )}
 
       {/* 5. ADMIN UPI FEE APPROVALS MODAL */}
       <Modal
@@ -1827,8 +1831,9 @@ export default function StudentProfileScreen() {
                   if (!studentSearch.trim()) return true;
                   const q = studentSearch.toLowerCase();
                   return (
-                    s.full_name.toLowerCase().includes(q) ||
-                    s.mobile_number.includes(q)
+                    (s.full_name || '').toLowerCase().includes(q) ||
+                    (s.mobile_number || '').includes(q) ||
+                    (s.username || '').toLowerCase().includes(q)
                   );
                 })
                 .map((student) => (
