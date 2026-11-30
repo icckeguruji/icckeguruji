@@ -47,6 +47,35 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
     }
   }
 
+  private val measureAndLayout = Runnable {
+    measure(
+      MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+      MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
+    )
+    layout(left, top, right, bottom)
+    openGlView.measure(
+      MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+      MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
+    )
+    openGlView.layout(0, 0, width, height)
+  }
+
+  override fun requestLayout() {
+    super.requestLayout()
+    post(measureAndLayout)
+  }
+
+  override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+    super.onSizeChanged(w, h, oldw, oldh)
+    post {
+      openGlView.measure(
+        MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
+        MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)
+      )
+      openGlView.layout(0, 0, w, h)
+    }
+  }
+
   private fun emitStatus(status: String, message: String) {
     try {
       val event = Arguments.createMap()
@@ -108,10 +137,12 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
             if (rtmpCamera.isOnPreview && !rtmpCamera.isStreaming) {
               rtmpCamera.stopPreview()
               val facing = if (currentFacing == "front") CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
-              rtmpCamera.startPreview(facing)
+              val rot = if (targetOrientation == "landscape") 0 else CameraHelper.getCameraOrientation(context)
+              rtmpCamera.startPreview(facing, 1280, 720, rot)
+              requestLayout()
             }
           } catch (_: Exception) {}
-        }, 180)
+        }, 200)
       }
     }
   }
@@ -130,12 +161,12 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
     }
     if (rtmpCamera.isStreaming) return
     try {
+      val facing = if (currentFacing == "front") CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
+      val rotation = if (targetOrientation == "landscape") 0 else CameraHelper.getCameraOrientation(context)
       if (!rtmpCamera.isOnPreview) {
-        val facing = if (currentFacing == "front") CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
-        rtmpCamera.startPreview(facing)
+        rtmpCamera.startPreview(facing, 1280, 720, rotation)
       }
       val audioOk = rtmpCamera.prepareAudio()
-      val rotation = if (targetOrientation == "landscape") 0 else CameraHelper.getCameraOrientation(context)
       val videoOk = rtmpCamera.prepareVideo(1280, 720, 30, 2500 * 1024, rotation) || rtmpCamera.prepareVideo()
       if (audioOk && videoOk) {
         if (isMuted) rtmpCamera.disableAudio()
@@ -160,9 +191,6 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
       if (rtmpCamera.isStreaming) {
         rtmpCamera.stopStream()
       }
-      if (rtmpCamera.isOnPreview) {
-        rtmpCamera.stopPreview()
-      }
     } catch (_: Exception) {}
     if (wasActive) {
       emitStatus("stopped", "Stream stopped")
@@ -172,7 +200,12 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
   override fun surfaceCreated(holder: SurfaceHolder) {
     surfaceReady = true
     try {
-      // Only open camera when user explicitly clicked Start Live
+      // Open camera preview immediately so user can adjust angle in portrait/landscape; live starts only on Start Live
+      if (!rtmpCamera.isOnPreview) {
+        val facing = if (currentFacing == "front") CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
+        val rot = if (targetOrientation == "landscape") 0 else CameraHelper.getCameraOrientation(context)
+        rtmpCamera.startPreview(facing, 1280, 720, rot)
+      }
       if (wantStreaming && !rtmpCamera.isStreaming) {
         startBroadcast()
       }

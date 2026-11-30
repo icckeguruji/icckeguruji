@@ -65,7 +65,7 @@ export function InAppRtmpBroadcaster({
   const [cameraFacing, setCameraFacing] = useState<'front' | 'back'>('back');
   const [zoomLevel, setZoomLevel] = useState<number>(1.0);
   const [muted, setMuted] = useState(false);
-  const [statusMsg, setStatusMsg] = useState('Camera Off • Ready');
+  const [statusMsg, setStatusMsg] = useState('Camera Preview Ready');
   const [streamState, setStreamState] = useState<'idle' | 'connecting' | 'live' | 'failed'>('idle');
   const streamingRef = useRef(false);
   const autoStartedRef = useRef(false);
@@ -145,7 +145,7 @@ export function InAppRtmpBroadcaster({
   return (
     <View style={[styles.container, isLandscapeFull && styles.containerFullscreen]}>
       <View style={[styles.cameraBox, isLandscapeFull && styles.cameraBoxFullscreen]}>
-        {NativeBroadcaster && streaming ? (
+        {NativeBroadcaster ? (
           <NativeBroadcaster
             style={StyleSheet.absoluteFill}
             rtmpUrl={rtmpUrl}
@@ -176,9 +176,9 @@ export function InAppRtmpBroadcaster({
         ) : (
           <View style={styles.cameraOffOverlay}>
             <Video size={36} color="#64748B" />
-            <Text style={styles.cameraOffTitle}>Camera is Off</Text>
+            <Text style={styles.cameraOffTitle}>Camera Preview</Text>
             <Text style={styles.cameraOffSub}>
-              Tap "Start Live" below to turn on camera & start live broadcast
+              Native camera preview loads in the compiled Android APK.
             </Text>
           </View>
         )}
@@ -203,17 +203,15 @@ export function InAppRtmpBroadcaster({
 
         {/* Top-right quick Rotate / Fullscreen & Zoom indicator */}
         <View style={styles.topRightGroup}>
-          {streaming && (
-            <View style={styles.zoomBadgeRow}>
-              <TouchableOpacity style={styles.zoomMiniBtn} onPress={handleZoomOut} activeOpacity={0.8}>
-                <ZoomOut size={14} color="#FFFFFF" />
-              </TouchableOpacity>
-              <Text style={styles.zoomText}>{zoomLevel.toFixed(1)}x</Text>
-              <TouchableOpacity style={styles.zoomMiniBtn} onPress={handleZoomIn} activeOpacity={0.8}>
-                <ZoomIn size={14} color="#FFFFFF" />
-              </TouchableOpacity>
-            </View>
-          )}
+          <View style={styles.zoomBadgeRow}>
+            <TouchableOpacity style={styles.zoomMiniBtn} onPress={handleZoomOut} activeOpacity={0.8}>
+              <ZoomOut size={14} color="#FFFFFF" />
+            </TouchableOpacity>
+            <Text style={styles.zoomText}>{zoomLevel.toFixed(1)}x</Text>
+            <TouchableOpacity style={styles.zoomMiniBtn} onPress={handleZoomIn} activeOpacity={0.8}>
+              <ZoomIn size={14} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
           {onToggleOrientation && (
             <TouchableOpacity
               style={styles.topRightRotateBtn}
