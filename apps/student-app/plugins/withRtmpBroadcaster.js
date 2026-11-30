@@ -232,7 +232,14 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
       if (!rtmpCamera.isOnPreview) {
         rtmpCamera.startPreview(facing, 1280, 720, rotation)
       }
-      val audioOk = rtmpCamera.prepareAudio()
+      // Explicit audio config: 128kbps AAC, 44100 Hz, stereo, echo cancel, noise suppress
+      val audioOk = try {
+        rtmpCamera.prepareAudio(128 * 1024, 44100, true, true, true)
+      } catch (_: Exception) {
+        try { rtmpCamera.prepareAudio(128 * 1024, 44100, false, false, false) } catch (_: Exception) {
+          rtmpCamera.prepareAudio()
+        }
+      }
       val videoOk = rtmpCamera.prepareVideo(1280, 720, 30, 2500 * 1024, rotation) || rtmpCamera.prepareVideo()
       if (audioOk && videoOk) {
         if (isMuted) rtmpCamera.disableAudio()
@@ -392,7 +399,7 @@ function withRtmpBroadcaster(config) {
   config = withAndroidManifest(config, (cfg) => {
     const manifest = cfg.modResults;
     const perms = manifest.manifest['uses-permission'] || [];
-    const needed = ['android.permission.CAMERA', 'android.permission.RECORD_AUDIO'];
+    const needed = ['android.permission.CAMERA', 'android.permission.RECORD_AUDIO', 'android.permission.MODIFY_AUDIO_SETTINGS'];
     for (const p of needed) {
       if (!perms.some((item) => item.$['android:name'] === p)) {
         perms.push({ $: { 'android:name': p } });
