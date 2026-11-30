@@ -593,7 +593,9 @@ export default function StudentLiveScreen() {
 
                   {isSelected && (
                     <View style={styles.playingPill}>
-                      <Text style={styles.playingPillText}>▶ Playing Above</Text>
+                      <Text style={styles.playingPillText}>
+                        {item.status === 'scheduled' ? '📅 Scheduled' : '▶ Playing Above'}
+                      </Text>
                     </View>
                   )}
                 </View>
@@ -629,7 +631,17 @@ export default function StudentLiveScreen() {
                 <View style={styles.actionBtn}>
                   <Play size={14} color="#FFFFFF" />
                   <Text style={styles.actionBtnText}>
-                    {isSelected ? 'Currently Streaming' : 'Watch Stream Inside App'}
+                    {item.status === 'scheduled'
+                      ? isSelected
+                        ? 'Selected (Scheduled)'
+                        : 'View Scheduled Class'
+                      : item.status === 'completed'
+                      ? isSelected
+                        ? 'Playing Recorded'
+                        : 'Watch Recorded Class'
+                      : isSelected
+                      ? 'Currently Streaming'
+                      : 'Watch Live Class'}
                   </Text>
                 </View>
 

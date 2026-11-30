@@ -429,30 +429,55 @@ class AcademicRepository {
     }
   }
 
+  private async readStorageKey(key: string): Promise<string | null> {
+    try {
+      if (Platform.OS !== 'web') {
+        if (FileSystem.documentDirectory) {
+          const path = `${FileSystem.documentDirectory}icc_cache/${key}.json`;
+          const info = await FileSystem.getInfoAsync(path).catch(() => ({ exists: false }));
+          if (info.exists) {
+            return await FileSystem.readAsStringAsync(path);
+          }
+        }
+        return await SecureStore.getItemAsync(key);
+      } else if (typeof window !== 'undefined') {
+        return localStorage.getItem(key);
+      }
+    } catch {}
+    return null;
+  }
+
   private async loadFromStorage() {
     try {
       let rawDeleted = null;
       let isInitialized = null;
       let sCourses = null, sSubs = null, sChaps = null, sLecs = null, sLive = null, sMats = null, sPayments = null, sStudents = null, sTeachers = null;
 
-      if (Platform.OS !== 'web') {
-        rawDeleted = await SecureStore.getItemAsync('icc_deleted_ids');
-        isInitialized = await SecureStore.getItemAsync('icc_storage_initialized');
-        sCourses = await SecureStore.getItemAsync('icc_courses');
-        sSubs = await SecureStore.getItemAsync('icc_academic_subjects');
-        sChaps = await SecureStore.getItemAsync('icc_academic_chapters');
-        sLecs = await SecureStore.getItemAsync('icc_recorded_lectures');
-        sLive = await SecureStore.getItemAsync('icc_live_classes');
-        sMats = await SecureStore.getItemAsync('icc_study_materials');
-        sPayments = await SecureStore.getItemAsync('icc_payments');
-        sStudents = await SecureStore.getItemAsync('icc_students');
-        sTeachers = await SecureStore.getItemAsync('icc_teachers');
-      } else if (typeof window !== 'undefined') {
-        rawDeleted = localStorage.getItem('icc_deleted_ids');
-        isInitialized = localStorage.getItem('icc_storage_initialized');
-        sCourses = localStorage.getItem('icc_courses');
-        sSubs = localStorage.getItem('icc_academic_subjects');
-        sChaps = localStorage.getItem('icc_academic_chapters');
+      [
+        rawDeleted,
+        isInitialized,
+        sCourses,
+        sSubs,
+        sChaps,
+        sLecs,
+        sLive,
+        sMats,
+        sPayments,
+        sStudents,
+        sTeachers,
+      ] = await Promise.all([
+        this.readStorageKey('icc_deleted_ids'),
+        this.readStorageKey('icc_storage_initialized'),
+        this.readStorageKey('icc_courses'),
+        this.readStorageKey('icc_academic_subjects'),
+        this.readStorageKey('icc_academic_chapters'),
+        this.readStorageKey('icc_recorded_lectures'),
+        this.readStorageKey('icc_live_classes'),
+        this.readStorageKey('icc_study_materials'),
+        this.readStorageKey('icc_payments'),
+        this.readStorageKey('icc_students'),
+        this.readStorageKey('icc_teachers'),
+      ]);
         sLecs = localStorage.getItem('icc_recorded_lectures');
         sLive = localStorage.getItem('icc_live_classes');
         sMats = localStorage.getItem('icc_study_materials');
@@ -758,7 +783,13 @@ class AcademicRepository {
     const serialized = typeof data === 'string' ? data : JSON.stringify(data);
     try {
       if (Platform.OS !== 'web') {
-        await SecureStore.setItemAsync(key, serialized);
+        if (FileSystem.documentDirectory) {
+          const dir = `${FileSystem.documentDirectory}icc_cache/`;
+          await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
+          await FileSystem.writeAsStringAsync(`${dir}${key}.json`, serialized);
+        } else {
+          await SecureStore.setItemAsync(key, serialized);
+        }
       } else if (typeof window !== 'undefined') {
         localStorage.setItem(key, serialized);
       }

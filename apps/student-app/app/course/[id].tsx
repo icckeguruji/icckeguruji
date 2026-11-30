@@ -165,6 +165,38 @@ export default function CourseDetailsScreen() {
       setLiveClasses((prev) =>
         prev.filter((lc) => academicService.liveClasses.some((al) => al.id === lc.id))
       );
+      setChapters((prev) =>
+        prev.map((ch) => ({
+          ...ch,
+          lecture_count: academicService.lectures.filter((l) => l.chapter_id === ch.id).length,
+          live_count: academicService.liveClasses.filter((l) => (l as any).chapter_id === ch.id).length,
+          material_count: academicService.materials.filter((m) => m.chapter_id === ch.id).length,
+        }))
+      );
+      setSubjects((prev) =>
+        prev.map((s) => {
+          const chapIds = new Set(
+            academicService.chapters.filter((c) => c.subject_id === s.id).map((c) => c.id)
+          );
+          const subLecs = academicService.lectures.filter(
+            (l) => l.subject_id === s.id || (l.chapter_id && chapIds.has(l.chapter_id))
+          );
+          const uniqueLive = academicService.liveClasses.filter(
+            (l) =>
+              l.status !== 'cancelled' &&
+              ((l as any).subject_id === s.id || ((l as any).chapter_id && chapIds.has((l as any).chapter_id))) &&
+              !subLecs.some((lec) => lec.youtube_video_id && lec.youtube_video_id === l.youtube_video_id)
+          ).length;
+          const matCount = academicService.materials.filter(
+            (m) => m.subject_id === s.id || (m.chapter_id && chapIds.has(m.chapter_id))
+          ).length;
+          return {
+            ...s,
+            lecture_count: subLecs.length + uniqueLive,
+            material_count: matCount,
+          };
+        })
+      );
     });
     return () => unsub();
   }, []);
