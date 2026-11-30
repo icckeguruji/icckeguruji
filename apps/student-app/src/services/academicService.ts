@@ -2378,8 +2378,59 @@ class AcademicRepository {
       console.warn('getStudents fetchDirectRest fallback:', e);
     }
     return this.students.filter(
-      (s) => s.username !== 'badesir' && s.email !== 'icckeguruji@gmail.com' && (s as any).role !== 'admin'
+      (s) =>
+        !this.isDeleted(s.id) &&
+        s.username !== 'badesir' &&
+        s.email !== 'icckeguruji@gmail.com' &&
+        (s as any).role !== 'admin'
     );
+  }
+
+  async addStudent(data: Partial<UserProfile>): Promise<UserProfile[]> {
+    await this.ensureLoaded();
+    const studentId = data.id && isValidUUID(data.id) ? data.id : generateUUID();
+    const cleanPhone = (data.mobile_number || '').replace(/\D/g, '').slice(-10) || '9999999999';
+    const cleanUser =
+      (data.username || '').trim().toLowerCase() ||
+      `student_${cleanPhone.slice(-6)}`;
+
+    const newStudent: UserProfile = {
+      id: studentId,
+      username: cleanUser,
+      full_name: (data.full_name || 'New Student').trim(),
+      mobile_number: cleanPhone,
+      email: (data.email || `${cleanUser}@icconline.in`).trim(),
+      board_code: (data.board_code as any) || 'BSEB',
+      district: (data.district || 'Godda').trim(),
+      school_name: (data.school_name || 'IDEAL COACHING CENTRE').trim(),
+      preferred_language: 'hi',
+      is_active: true,
+      role: 'student' as any,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+
+    if (isSupabaseConfigured) {
+      try {
+        await supabase.from('profiles').upsert(newStudent);
+      } catch (e) {
+        console.warn('addStudent supabase err:', e);
+      }
+      try {
+        await fetchDirectRest('profiles', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates' },
+          body: JSON.stringify(newStudent),
+        });
+      } catch {}
+    }
+
+    this.deletedIds.delete(studentId);
+    await this.persist('icc_deleted_ids', Array.from(this.deletedIds));
+    this.students = [newStudent, ...this.students.filter((s) => s.id !== studentId)];
+    await this.persist('icc_students', this.students);
+    this.notify();
+    return this.getStudents();
   }
 
   async toggleStudentStatus(studentId: string): Promise<UserProfile[]> {
@@ -2451,6 +2502,8 @@ class AcademicRepository {
       } catch (e) {}
     }
 
+    this.deletedIds.add(studentId);
+    await this.persist('icc_deleted_ids', Array.from(this.deletedIds));
     this.students = this.students.filter((s) => s.id !== studentId);
     await this.persist('icc_students', this.students);
     return this.getStudents();

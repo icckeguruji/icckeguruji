@@ -302,6 +302,19 @@ export default function StudentProfileScreen() {
     }
   };
 
+  const openAddStudentModal = () => {
+    setEditingStudent(null);
+    setEditStudentForm({
+      full_name: '',
+      username: '',
+      mobile_number: '',
+      email: '',
+      district: 'Godda',
+      school_name: '',
+    });
+    setIsEditStudentModalOpen(true);
+  };
+
   const openEditStudentModal = (student: UserProfile) => {
     setEditingStudent(student);
     setEditStudentForm({
@@ -316,25 +329,39 @@ export default function StudentProfileScreen() {
   };
 
   const handleUpdateStudent = async () => {
-    if (!editingStudent || !editStudentForm.full_name.trim()) {
+    if (!editStudentForm.full_name.trim()) {
       Alert.alert('Required', 'Please enter student full name');
       return;
     }
     try {
-      const updatedList = await academicService.updateStudent(editingStudent.id, {
-        full_name: editStudentForm.full_name.trim(),
-        username: editStudentForm.username.trim(),
-        mobile_number: editStudentForm.mobile_number.trim(),
-        email: editStudentForm.email.trim(),
-        district: editStudentForm.district.trim(),
-        school_name: editStudentForm.school_name.trim(),
-      });
+      const updatedList = editingStudent
+        ? await academicService.updateStudent(editingStudent.id, {
+            full_name: editStudentForm.full_name.trim(),
+            username: editStudentForm.username.trim(),
+            mobile_number: editStudentForm.mobile_number.trim(),
+            email: editStudentForm.email.trim(),
+            district: editStudentForm.district.trim(),
+            school_name: editStudentForm.school_name.trim(),
+          })
+        : await academicService.addStudent({
+            full_name: editStudentForm.full_name.trim(),
+            username: editStudentForm.username.trim(),
+            mobile_number: editStudentForm.mobile_number.trim(),
+            email: editStudentForm.email.trim(),
+            district: editStudentForm.district.trim(),
+            school_name: editStudentForm.school_name.trim(),
+          });
       setStudents(updatedList);
       setIsEditStudentModalOpen(false);
       setEditingStudent(null);
-      Alert.alert('Success', 'Student profile updated in cloud database!');
+      Alert.alert(
+        'Success',
+        editingStudent
+          ? 'Student profile updated in cloud database!'
+          : 'New student added to cloud database!'
+      );
     } catch (e: any) {
-      Alert.alert('Database Error', e?.message || 'Failed to update student');
+      Alert.alert('Database Error', e?.message || 'Failed to save student');
     }
   };
 
@@ -1760,10 +1787,24 @@ export default function StudentProfileScreen() {
         <View style={styles.modalBackdrop}>
           <View style={[styles.modalCard, { backgroundColor: isDark ? '#121212' : '#FFFFFF', borderColor: isDark ? '#27272A' : '#E2E8F0', borderWidth: isDark ? 1 : 0 }]}>
             <View style={[styles.modalHeader, { backgroundColor: isDark ? '#000000' : '#F8FAFC', borderBottomColor: isDark ? '#27272A' : '#E2E8F0' }]}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
                 <Users size={20} color="#2563EB" />
-                <Text style={[styles.modalTitle, { color: theme.text }]}>Student Directory & WhatsApp Alerts</Text>
+                <Text style={[styles.modalTitle, { color: theme.text }]} numberOfLines={1}>
+                  Students ({students.length})
+                </Text>
               </View>
+              <TouchableOpacity
+                onPress={openAddStudentModal}
+                style={{
+                  backgroundColor: '#2563EB',
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                  marginRight: 10,
+                }}
+              >
+                <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800' }}>+ Add</Text>
+              </TouchableOpacity>
               <TouchableOpacity onPress={() => setIsStudentModalOpen(false)}>
                 <X size={20} color={theme.textMuted} />
               </TouchableOpacity>
@@ -1879,7 +1920,9 @@ export default function StudentProfileScreen() {
             <View style={[styles.modalHeader, { backgroundColor: isDark ? '#000000' : '#F8FAFC', borderBottomColor: isDark ? '#27272A' : '#E2E8F0' }]}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <Edit3 size={20} color="#2563EB" />
-                <Text style={[styles.modalTitle, { color: theme.text }]}>Edit Student Details</Text>
+                <Text style={[styles.modalTitle, { color: theme.text }]}>
+                  {editingStudent ? 'Edit Student Details' : 'Add New Student'}
+                </Text>
               </View>
               <TouchableOpacity onPress={() => setIsEditStudentModalOpen(false)}>
                 <X size={20} color={theme.textMuted} />
@@ -1969,7 +2012,9 @@ export default function StudentProfileScreen() {
                 style={[styles.saveBtn, { backgroundColor: '#2563EB', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 8 }]}
                 onPress={handleUpdateStudent}
               >
-                <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>Save Changes</Text>
+                <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>
+                  {editingStudent ? 'Save Changes' : 'Add Student'}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -2065,8 +2110,19 @@ export default function StudentProfileScreen() {
             </View>
 
             <ScrollView contentContainerStyle={styles.modalBody}>
+              <TouchableOpacity
+                style={[styles.saveBtn, { backgroundColor: '#DC2626', marginBottom: 14 }]}
+                onPress={() => {
+                  setIsLiveModalOpen(false);
+                  router.push('/admin/go-live');
+                }}
+              >
+                <Video size={16} color="#FFFFFF" />
+                <Text style={styles.saveBtnText}>🎥 Open YouTube Go Live & Schedule</Text>
+              </TouchableOpacity>
+
               <Text style={[styles.inputLabel, { color: '#DC2626', fontWeight: '800' }]}>
-                🔴 Schedule New YouTube Live
+                🔴 Quick Schedule Live Class
               </Text>
               <TextInput
                 style={[styles.textInput, { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.text }]}
@@ -2120,12 +2176,25 @@ export default function StudentProfileScreen() {
                         Status: {item.status || 'scheduled'}
                       </Text>
                     </View>
-                    <TouchableOpacity
-                      onPress={() => handleDeleteLive(item.id)}
-                      style={{ padding: 6, backgroundColor: isDark ? '#27272A' : '#FEE2E2', borderRadius: 8 }}
-                    >
-                      <Trash2 size={16} color="#DC2626" />
-                    </TouchableOpacity>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      {item.status === 'scheduled' && (
+                        <TouchableOpacity
+                          onPress={() => {
+                            setIsLiveModalOpen(false);
+                            router.push(`/admin/go-live?liveClassId=${item.id}&autoStart=1` as any);
+                          }}
+                          style={{ paddingHorizontal: 10, paddingVertical: 6, backgroundColor: '#DC2626', borderRadius: 8 }}
+                        >
+                          <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>Start</Text>
+                        </TouchableOpacity>
+                      )}
+                      <TouchableOpacity
+                        onPress={() => handleDeleteLive(item.id)}
+                        style={{ padding: 6, backgroundColor: isDark ? '#27272A' : '#FEE2E2', borderRadius: 8 }}
+                      >
+                        <Trash2 size={16} color="#DC2626" />
+                      </TouchableOpacity>
+                    </View>
                   </View>
                 ))
               )}
