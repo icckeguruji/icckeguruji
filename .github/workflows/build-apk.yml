@@ -94,15 +94,17 @@ jobs:
             const fallbackHi = (txt) => {
               const t = txt.toLowerCase();
               if (t.includes("pdf")) return "पीडीएफ अपलोड और व्यूअर को ठीक किया गया (सही पीडीएफ खुलेगा)";
-              if (t.includes("landscape") || t.includes("fullscreen") || t.includes("portrait")) return "लाइव कैमरा को पोर्ट्रेट और लैंडस्केप फुल-स्क्रीन में फिट किया गया";
+              if (t.includes("landscape") || t.includes("fullscreen") || t.includes("portrait") || t.includes("16:9") || t.includes("long")) return "लाइव क्लास को 16:9 लैंडस्केप फुल-स्क्रीन और लॉन्ग वीडियो फॉर्मेट में किया गया";
               if (t.includes("zoom")) return "लाइव कैमरा में ज़ूम इन/ज़ूम आउट सुविधा जोड़ी गई";
               if (t.includes("schedule")) return "तारीख और समय के साथ लाइव क्लास शेड्यूल करने की सुविधा";
               if (t.includes("echo") || t.includes("mute") || t.includes("speaker")) return "ब्रॉडकास्टर मोबाइल पर लाइव ऑडियो इको बंद किया गया";
               if (t.includes("thumbnail")) return "शेड्यूल्ड लाइव थंबनेल को साफ़ दिखाया गया";
               if (t.includes("playlist") || t.includes("lecture")) return "लेक्चर प्लेलिस्ट वीडियो स्विचिंग को ठीक किया गया";
-              if (t.includes("count") || t.includes("delete")) return "क्लास और विषय में वीडियो/नोट्स की सही गिनती अपडेट की गई";
+              if (t.includes("count") || t.includes("delete") || t.includes("youtube")) return "यूट्यूब डिलीट सिंक और वीडियो/नोट्स की सही गिनती अपडेट की गई";
+              if (t.includes("bottom") || t.includes("go live")) return "मोबाइल बॉटम नेविगेशन से सीधे लाइव शुरू और शेड्यूल करने की सुविधा";
+              if (t.includes("changelog") || t.includes("hindi") || t.includes("bilingual")) return "ऐप अपडेट में हिंदी और अंग्रेज़ी दोनों में नया चेंजलॉग जोड़ा गया";
               if (t.includes("camera")) return "लाइव कैमरा और फ्रंट/बैक स्विच को बेहतर बनाया गया";
-              return "ऐप में नए सुधार और बग फिक्स: " + txt;
+              return "ऐप में नए सुधार, लाइव क्लास और बग फिक्स किए गए";
             };
 
             async function toHindi(text) {
@@ -115,6 +117,15 @@ jobs:
                     const hi = data[0].map(seg => seg && seg[0] ? seg[0] : "").join("").trim();
                     if (hi && /[\u0900-\u097F]/.test(hi)) return hi;
                   }
+                }
+              } catch {}
+              try {
+                const url2 = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text) + "&langpair=en|hi";
+                const res2 = await fetch(url2);
+                if (res2.ok) {
+                  const d2 = await res2.json();
+                  const hi2 = d2?.responseData?.translatedText?.trim();
+                  if (hi2 && /[\u0900-\u097F]/.test(hi2)) return hi2;
                 }
               } catch {}
               return fallbackHi(text);

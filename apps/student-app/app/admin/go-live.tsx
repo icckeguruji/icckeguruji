@@ -504,13 +504,8 @@ export default function AdminGoLiveScreen() {
       </View>
 
       <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={
-          isLandscapeFullscreen
-            ? { width: winWidth, height: winHeight, padding: 0, margin: 0 }
-            : styles.scroll
-        }
-        scrollEnabled={!isLandscapeFullscreen}
+        style={isLandscapeFullscreen ? { display: 'none' } : { flex: 1 }}
+        contentContainerStyle={styles.scroll}
       >
         {/* YouTube Connection Card & Setup Form (hidden in landscape fullscreen without unmounting) */}
         <View style={isLandscapeFullscreen ? { display: 'none' } : { gap: 14 }}>
@@ -790,16 +785,35 @@ export default function AdminGoLiveScreen() {
           </View>
         )}
         </View>
+      </ScrollView>
 
-        {/* Active Broadcast: In-App Live Camera + Controls */}
-        {activeBroadcast && (
+      {/* Active Broadcast: Rendered OUTSIDE ScrollView so Landscape Fullscreen fills 100% of screen */}
+      {activeBroadcast && (
+        <View
+          style={
+            isLandscapeFullscreen
+              ? {
+                  flex: 1,
+                  width: '100%',
+                  height: '100%',
+                  backgroundColor: '#000000',
+                }
+              : {
+                  paddingHorizontal: 14,
+                  paddingBottom: 14,
+                }
+          }
+        >
           <View
             style={[
               styles.card,
               { backgroundColor: theme.surfaceCard, borderColor: '#2563EB', borderWidth: 1.5 },
               isLandscapeFullscreen && {
                 flex: 1,
+                width: '100%',
+                height: '100%',
                 padding: 0,
+                gap: 0,
                 borderWidth: 0,
                 borderRadius: 0,
                 backgroundColor: '#000000',
@@ -807,7 +821,15 @@ export default function AdminGoLiveScreen() {
             ]}
           >
             {!isLandscapeFullscreen && (
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>3. In-App Live Camera & Stream</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Text style={[styles.sectionTitle, { color: theme.text }]}>3. In-App Live Camera (16:9)</Text>
+                <TouchableOpacity
+                  onPress={() => setActiveBroadcast(null)}
+                  style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: isDark ? '#1E293B' : '#F1F5F9' }}
+                >
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: theme.textSecondary }}>Close</Text>
+                </TouchableOpacity>
+              </View>
             )}
             <InAppRtmpBroadcaster
               rtmpUrl={
@@ -819,8 +841,15 @@ export default function AdminGoLiveScreen() {
               isFullscreen={isLandscapeFullscreen}
               autoStart={autoStartBroadcaster}
               onToggleOrientation={handleToggleOrientation}
-              onStreamStartPressed={() => {
+              onStreamStartPressed={async () => {
                 academicService.setActiveBroadcastVideoId(activeBroadcast.videoId);
+                // Always switch to 16:9 Landscape Fullscreen on Start Live so YouTube broadcasts as Long Video (not Short)
+                if (orientation !== 'landscape') {
+                  setOrientation('landscape');
+                  if (Platform.OS !== 'web') {
+                    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
+                  }
+                }
               }}
               onLiveStarted={() => {
                 academicService.setActiveBroadcastVideoId(activeBroadcast.videoId);
@@ -828,6 +857,10 @@ export default function AdminGoLiveScreen() {
               }}
               onLiveStopped={() => {
                 academicService.setActiveBroadcastVideoId(null);
+                setOrientation('portrait');
+                if (Platform.OS !== 'web') {
+                  ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+                }
                 handleTransition('complete');
               }}
             />
@@ -857,8 +890,8 @@ export default function AdminGoLiveScreen() {
               </View>
             </View>
           </View>
-        )}
-      </ScrollView>
+        </View>
+      )}
 
       <DateTimePickerModal
         visible={isDateTimePickerOpen}

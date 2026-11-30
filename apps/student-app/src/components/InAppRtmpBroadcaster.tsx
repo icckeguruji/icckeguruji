@@ -91,10 +91,10 @@ export function InAppRtmpBroadcaster({
   useEffect(() => {
     if (autoStart && hasPermission && !autoStartedRef.current && rtmpUrl) {
       autoStartedRef.current = true;
-      setStreamState('connecting');
-      setStatusMsg('Opening Camera...');
-      setStreaming(true);
       onStreamStartPressed?.();
+      setStreamState('connecting');
+      setStatusMsg('Opening Camera (16:9)...');
+      setTimeout(() => setStreaming(true), 250);
     }
   }, [autoStart, hasPermission, rtmpUrl]);
 
@@ -272,10 +272,10 @@ export function InAppRtmpBroadcaster({
           <TouchableOpacity
             style={styles.goLiveBtn}
             onPress={() => {
-              setStreamState('connecting');
-              setStatusMsg('Opening Camera...');
-              setStreaming(true);
               onStreamStartPressed?.();
+              setStreamState('connecting');
+              setStatusMsg('Opening Camera (16:9)...');
+              setTimeout(() => setStreaming(true), 250);
             }}
             activeOpacity={0.85}
           >
@@ -319,8 +319,7 @@ const styles = StyleSheet.create({
   },
   cameraBox: {
     width: '100%',
-    aspectRatio: 3 / 4,
-    maxHeight: 460,
+    aspectRatio: 16 / 9,
     backgroundColor: '#000000',
     position: 'relative',
   },
