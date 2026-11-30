@@ -1719,6 +1719,31 @@ class AcademicRepository {
     return newLec;
   }
 
+  private async deleteYouTubeVideo(youtubeVideoId?: string | null): Promise<void> {
+    const cleanId = (youtubeVideoId || '').trim();
+    if (!cleanId || cleanId === 'jfKfPfyJRdk') return;
+    try {
+      let tok: string | null = null;
+      if (Platform.OS !== 'web') {
+        tok = await SecureStore.getItemAsync('icc_yt_oauth_token_b64').catch(() => null);
+      } else if (typeof localStorage !== 'undefined') {
+        tok = localStorage.getItem('icc_yt_oauth_token_b64');
+      }
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'x-icc-admin-email': 'icckeguruji@gmail.com',
+      };
+      if (tok) headers['x-icc-yt-token'] = tok;
+      await fetch('https://icconline.vercel.app/api/youtube/broadcast', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ action: 'delete', videoId: cleanId }),
+      });
+    } catch (e) {
+      console.warn('YouTube delete sync note:', e);
+    }
+  }
+
   async deleteRecordedLecture(id: string): Promise<void> {
     await this.ensureLoaded();
     const item = this.lectures.find((l) => l.id === id);
@@ -1745,6 +1770,10 @@ class AcademicRepository {
 
     if (!isDeleted) {
       throw new Error('Database Error: Unable to delete video lecture from cloud database. Please check your connection.');
+    }
+
+    if (item?.youtube_video_id) {
+      this.deleteYouTubeVideo(item.youtube_video_id).catch(() => {});
     }
 
     this.deletedIds.add(id);
@@ -1978,6 +2007,10 @@ class AcademicRepository {
 
     if (!isDeleted) {
       throw new Error('Database Error: Unable to delete live class from cloud database. Please check your connection.');
+    }
+
+    if (item?.youtube_video_id) {
+      this.deleteYouTubeVideo(item.youtube_video_id).catch(() => {});
     }
 
     this.deletedIds.add(id);

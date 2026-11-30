@@ -26,6 +26,33 @@ export async function POST(req: NextRequest) {
     } = body || {};
     const accessToken = await getValidYouTubeAccessToken(req);
 
+    if (action === 'delete') {
+      if (!videoId) {
+        return NextResponse.json({ success: false, error: 'videoId is required' }, { status: 400 });
+      }
+      const headers = { Authorization: `Bearer ${accessToken}` };
+      const vidRes = await fetch(
+        `https://www.googleapis.com/youtube/v3/videos?id=${encodeURIComponent(videoId)}`,
+        { method: 'DELETE', headers }
+      );
+      if (vidRes.ok || vidRes.status === 204 || vidRes.status === 404) {
+        return NextResponse.json({ success: true, deleted: true, videoId });
+      }
+      // Fallback for unstarted liveBroadcasts
+      const bcRes = await fetch(
+        `https://www.googleapis.com/youtube/v3/liveBroadcasts?id=${encodeURIComponent(videoId)}`,
+        { method: 'DELETE', headers }
+      );
+      if (bcRes.ok || bcRes.status === 204 || bcRes.status === 404) {
+        return NextResponse.json({ success: true, deleted: true, videoId });
+      }
+      const errText = await vidRes.text().catch(() => '');
+      return NextResponse.json(
+        { success: false, error: errText || 'Could not delete video from YouTube' },
+        { status: vidRes.status || 400 }
+      );
+    }
+
     if (action === 'transition') {
       if (!videoId || !status) {
         return NextResponse.json({ success: false, error: 'videoId and status are required' }, { status: 400 });
