@@ -529,7 +529,7 @@ export default function StudentProfileScreen() {
         await supabase.from('whatsapp_link_tokens').insert({
           token_code: randomHex,
           user_id: user.id,
-          user_role: 'student',
+          user_role: 'admin',
           expires_at: expiresAt,
         });
       }

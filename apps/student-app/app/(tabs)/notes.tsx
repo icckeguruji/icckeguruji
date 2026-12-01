@@ -319,18 +319,20 @@ export default function StudentNotesScreen() {
       return;
     }
 
+    if (!pickedFile?.uri) {
+      Alert.alert('Required', 'Please select a PDF file first.');
+      return;
+    }
+
     try {
       const subName = selectedSubSubject?.name || selectedSubject?.name || 'Science';
       const chapName = selectedChapter?.title || 'Chapter Notes';
 
-      let resolvedFilePath = 'bseb/class10/notes.pdf';
-      if (pickedFile?.uri) {
-        resolvedFilePath = await academicService.uploadPdfFile(
-          pickedFile.uri,
-          pickedFile.name || `${noteForm.title.trim()}.pdf`,
-          selectedChapter?.id || 'notes'
-        );
-      }
+      const resolvedFilePath = await academicService.uploadPdfFile(
+        pickedFile.uri,
+        pickedFile.name || `${noteForm.title.trim()}.pdf`,
+        selectedChapter?.id || 'notes'
+      );
 
       const newMat = await academicService.addStudyMaterial({
         title: noteForm.title.trim(),

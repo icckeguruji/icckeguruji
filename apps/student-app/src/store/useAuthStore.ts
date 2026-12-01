@@ -39,20 +39,25 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       let rememberMe = 'false';
       let storedProfile: string | null = null;
       let storedTheme: string | null = null;
+      let storedLang: string | null = null;
 
       if (Platform.OS !== 'web') {
         rememberMe = (await SecureStore.getItemAsync('icc_remember_me')) || 'false';
         storedTheme = await SecureStore.getItemAsync('icc_theme_mode');
+        storedLang = await SecureStore.getItemAsync('icc_language');
         if (rememberMe === 'true') {
           storedProfile = await SecureStore.getItemAsync('icc_user_profile');
         }
       } else if (typeof window !== 'undefined') {
         rememberMe = localStorage.getItem('icc_remember_me') || 'false';
         storedTheme = localStorage.getItem('icc_theme_mode');
+        storedLang = localStorage.getItem('icc_language');
         if (rememberMe === 'true') {
           storedProfile = localStorage.getItem('icc_user_profile');
         }
       }
+
+      const activeLang: AppLanguage = storedLang === 'hi' ? 'hi' : 'en';
 
       const activeTheme: ThemeMode =
         storedTheme === 'light' || storedTheme === 'dark' || storedTheme === 'auto'
@@ -67,6 +72,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           set({
             user: parsed,
             isAuthenticated: true,
+            language: activeLang,
             selectedBoard: parsed.board_code || get().selectedBoard,
             themeMode: activeTheme,
             isDarkMode: activeTheme === 'dark',
@@ -79,6 +85,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({
         isAuthenticated: false,
         user: null,
+        language: activeLang,
         themeMode: activeTheme,
         isDarkMode: activeTheme === 'dark',
       });
@@ -90,7 +97,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   setLanguage: (language: AppLanguage) => {
     set({ language });
     if (Platform.OS !== 'web') {
-      SecureStore.setItemAsync('icc_language', language);
+      SecureStore.setItemAsync('icc_language', language).catch(() => {});
+    } else if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('icc_language', language);
+      } catch {}
     }
   },
 
