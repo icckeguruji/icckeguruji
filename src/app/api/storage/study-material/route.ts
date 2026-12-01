@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { isAdminRequest } from '@/lib/adminAuth';
-import { LIVE_SUPABASE_URL } from '@/lib/supabase';
+import { LIVE_SUPABASE_URL, LIVE_SUPABASE_ANON_KEY } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
 
-function getSupabaseAdmin() {
+function getSupabaseClient(preferService = false) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || LIVE_SUPABASE_URL;
-  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-  if (!key) return null;
-  return createClient(url, key, { auth: { persistSession: false } });
+  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || LIVE_SUPABASE_ANON_KEY;
+  if (preferService && !serviceKey) return null;
+  return createClient(url, serviceKey || anonKey, { auth: { persistSession: false } });
 }
 
 export async function POST(req: NextRequest) {
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
   }
 
-  const admin = getSupabaseAdmin();
+  const admin = getSupabaseClient(true);
   if (!admin) {
     return NextResponse.json({ success: false, error: 'Storage service key not configured' }, { status: 500 });
   }
@@ -29,7 +30,6 @@ export async function POST(req: NextRequest) {
     const cleanFolder = String(folder || 'notes').replace(/[^a-zA-Z0-9/_-]/g, '_');
     const safePath = `${cleanFolder}/${Date.now()}_${cleanName}`;
 
-    // Ensure bucket exists (idempotent)
     await admin.storage.createBucket('study-materials', { public: false }).catch(() => {});
 
     const { data, error } = await admin.storage.from('study-materials').createSignedUploadUrl(safePath);
@@ -52,12 +52,46 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const pathParam = req.nextUrl.searchParams.get('path') || '';
-  if (!pathParam) {
-    return NextResponse.json({ success: false, error: 'path is required' }, { status: 400 });
+  const blobId = req.nextUrl.searchParams.get('blob') || '';
+  if (blobId) {
+    const sb = getSupabaseClient(false);
+    if (!sb) {
+      return NextResponse.json({ success: false, error: 'Supabase unavailable' }, { status: 500 });
+    }
+    try {
+      const safeKey = `pdf_blob_${blobId.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+      const { data, error } = await sb
+        .from('platform_settings')
+        .select('value')
+        .eq('key', safeKey)
+        .maybeSingle();
+
+      if (error || !data?.value?.base64) {
+        return NextResponse.json({ success: false, error: 'PDF not found' }, { status: 404 });
+      }
+
+      const buf = Buffer.from(String(data.value.base64), 'base64');
+      const fileName = String(data.value.fileName || 'study_material.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
+      return new NextResponse(buf, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': `inline; filename="${fileName}"`,
+          'Cache-Control': 'public, max-age=31536000, immutable',
+          'Access-Control-Allow-Origin': '*',
+        },
+      });
+    } catch (e: any) {
+      return NextResponse.json({ success: false, error: e?.message || 'Failed to load PDF' }, { status: 500 });
+    }
   }
 
-  const admin = getSupabaseAdmin();
+  const pathParam = req.nextUrl.searchParams.get('path') || '';
+  if (!pathParam) {
+    return NextResponse.json({ success: false, error: 'blob or path is required' }, { status: 400 });
+  }
+
+  const admin = getSupabaseClient(true);
   if (!admin) {
     return NextResponse.json({ success: false, error: 'Storage service key not configured' }, { status: 500 });
   }

@@ -2231,8 +2231,9 @@ class AcademicRepository {
     }
 
     if (isSupabaseConfigured && Platform.OS !== 'web') {
+      let base64 = '';
       try {
-        const base64 = await FileSystem.readAsStringAsync(persistentUri, {
+        base64 = await FileSystem.readAsStringAsync(persistentUri, {
           encoding: FileSystem.EncodingType.Base64,
         });
         const bytes = base64ToUint8Array(base64);
@@ -2245,36 +2246,33 @@ class AcademicRepository {
         if (!upErr) {
           return safePath;
         }
-        console.warn('Direct Supabase storage upload failed, trying signed upload API:', upErr.message);
+        console.warn('Supabase storage upload skipped, using cloud DB blob fallback:', upErr.message);
       } catch (e) {
         console.warn('uploadPdfFile direct upload error:', e);
       }
 
-      // Reliable server-signed upload fallback (bypasses Storage RLS for any PDF size)
-      try {
-        const initRes = await fetch('https://icconline.vercel.app/api/storage/study-material', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-icc-admin-email': 'icckeguruji@gmail.com',
-          },
-          body: JSON.stringify({ fileName: cleanName, folder }),
-        });
-        const initData = await initRes.json();
-        if (initRes.ok && initData.success && initData.signedUploadUrl && initData.path) {
-          const uploadRes = await FileSystem.uploadAsync(initData.signedUploadUrl, persistentUri, {
-            httpMethod: 'PUT',
-            headers: {
-              'Content-Type': 'application/pdf',
-            },
-          });
-          if (uploadRes.status >= 200 && uploadRes.status < 300) {
-            return initData.path;
+      // Reliable cloud fallback via Supabase platform_settings -> served as real HTTPS PDF by /api/storage/study-material?blob=...
+      if (base64) {
+        try {
+          const blobId = `${Date.now()}_${cleanName}`;
+          const { error: blobErr } = await supabase
+            .from('platform_settings')
+            .upsert(
+              {
+                key: `pdf_blob_${blobId}`,
+                value: { fileName: cleanName, mimeType: 'application/pdf', base64 },
+                description: `PDF: ${cleanName}`,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: 'key' }
+            );
+          if (!blobErr) {
+            return `https://icconline.vercel.app/api/storage/study-material?blob=${encodeURIComponent(blobId)}`;
           }
-          console.warn('Signed PUT PDF upload failed with status:', uploadRes.status);
+          console.warn('Cloud PDF blob upsert error:', blobErr.message);
+        } catch (blobEx) {
+          console.warn('Cloud PDF blob exception:', blobEx);
         }
-      } catch (apiErr) {
-        console.warn('Signed PDF upload API error:', apiErr);
       }
     }
 
@@ -2383,6 +2381,12 @@ class AcademicRepository {
         if (item?.title) {
           await supabase.from('study_materials').delete().eq('title', item.title);
           isDeleted = true;
+        }
+        if (item?.file_path && item.file_path.includes('?blob=')) {
+          const blobId = decodeURIComponent(item.file_path.split('?blob=')[1].split('&')[0]);
+          if (blobId) {
+            await supabase.from('platform_settings').delete().eq('key', `pdf_blob_${blobId}`);
+          }
         }
       } catch (e) {
         console.warn('deleteStudyMaterial error:', e);
