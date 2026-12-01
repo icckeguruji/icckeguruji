@@ -146,6 +146,7 @@ export default function RecordedLectureScreen() {
           videoId={currentLecture.videoId}
           height={220}
           autoplay={playing}
+          title={currentLecture.title}
         />
 
         {/* Dynamic Anti-Piracy Watermark Overlay */}

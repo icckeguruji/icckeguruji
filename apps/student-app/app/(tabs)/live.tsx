@@ -431,8 +431,10 @@ export default function StudentLiveScreen() {
               <CleanVideoPlayer
                 key={`${selectedStream.id}:${selectedStream.youtube_video_id}`}
                 videoId={selectedStream.youtube_video_id}
-                height={210}
+                height={215}
                 autoplay={playing}
+                isLive={selectedStream.status === 'live'}
+                title={selectedStream.title}
               />
             )}
 

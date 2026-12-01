@@ -5,6 +5,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   Platform,
+  Alert,
   PermissionsAndroid,
   requireNativeComponent,
   UIManager,
@@ -67,8 +68,26 @@ export function InAppRtmpBroadcaster({
   const [muted, setMuted] = useState(false);
   const [statusMsg, setStatusMsg] = useState('Camera Preview Ready');
   const [streamState, setStreamState] = useState<'idle' | 'connecting' | 'live' | 'failed'>('idle');
+  const [liveSeconds, setLiveSeconds] = useState(0);
   const streamingRef = useRef(false);
   const autoStartedRef = useRef(false);
+
+  useEffect(() => {
+    if (streamState !== 'live') {
+      if (streamState === 'idle') setLiveSeconds(0);
+      return;
+    }
+    const id = setInterval(() => setLiveSeconds((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, [streamState]);
+
+  const formatDuration = (sec: number) => {
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
+    return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+  };
 
   useEffect(() => {
     streamingRef.current = streaming;
@@ -198,7 +217,9 @@ export function InAppRtmpBroadcaster({
               },
             ]}
           />
-          <Text style={styles.statusOverlayText}>{statusMsg}</Text>
+          <Text style={styles.statusOverlayText}>
+            {streamState === 'live' ? `LIVE • ${formatDuration(liveSeconds)}` : statusMsg}
+          </Text>
         </View>
 
         {/* Top-right quick Rotate / Fullscreen & Zoom indicator */}
@@ -284,11 +305,24 @@ export function InAppRtmpBroadcaster({
           <TouchableOpacity
             style={styles.stopBtn}
             onPress={() => {
-              streamingRef.current = false;
-              setStreaming(false);
-              setStreamState('idle');
-              setStatusMsg('Camera Preview Ready • Live Ended');
-              onLiveStopped?.();
+              Alert.alert(
+                'End Live Stream?',
+                'Are you sure you want to end this YouTube Live class?',
+                [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'End Live',
+                    style: 'destructive',
+                    onPress: () => {
+                      streamingRef.current = false;
+                      setStreaming(false);
+                      setStreamState('idle');
+                      setStatusMsg('Camera Preview Ready • Live Ended');
+                      onLiveStopped?.();
+                    },
+                  },
+                ]
+              );
             }}
             activeOpacity={0.85}
           >

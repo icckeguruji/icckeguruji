@@ -85,8 +85,56 @@ export async function POST(req: NextRequest) {
       thumbnailUrl,
       thumbnailBase64,
       thumbnailMimeType = 'image/jpeg',
+      enableDvr = true,
+      latencyPreference = 'low',
+      madeForKids = false,
     } = body || {};
     const accessToken = await getValidYouTubeAccessToken(req);
+
+    if (action === 'update') {
+      if (!videoId) {
+        return NextResponse.json({ success: false, error: 'videoId is required' }, { status: 400 });
+      }
+      const getRes = await fetch(
+        `https://www.googleapis.com/youtube/v3/videos?part=snippet,status&id=${encodeURIComponent(videoId)}`,
+        { headers: { Authorization: `Bearer ${accessToken}` }, cache: 'no-store' }
+      );
+      const getJson = await getRes.json();
+      const existing = getJson?.items?.[0];
+      if (!existing) {
+        return NextResponse.json({ success: false, error: 'Video not found on YouTube' }, { status: 404 });
+      }
+      const putRes = await fetch('https://www.googleapis.com/youtube/v3/videos?part=snippet,status', {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          id: videoId,
+          snippet: {
+            ...existing.snippet,
+            title: title || existing.snippet?.title,
+            description: description !== undefined ? description : existing.snippet?.description,
+            categoryId: existing.snippet?.categoryId || '27',
+          },
+          status: {
+            ...existing.status,
+            privacyStatus: ['unlisted', 'public', 'private'].includes(visibility)
+              ? visibility
+              : existing.status?.privacyStatus || 'unlisted',
+          },
+        }),
+      });
+      const putJson = await putRes.json();
+      if (!putRes.ok) {
+        return NextResponse.json(
+          { success: false, error: putJson?.error?.message || 'Failed to update YouTube video' },
+          { status: 400 }
+        );
+      }
+      return NextResponse.json({ success: true, video: putJson });
+    }
 
     if (action === 'set_thumbnail') {
       if (!videoId) {
@@ -298,13 +346,13 @@ export async function POST(req: NextRequest) {
           },
           status: {
             privacyStatus: ['unlisted', 'public', 'private'].includes(visibility) ? visibility : 'unlisted',
-            selfDeclaredMadeForKids: false,
+            selfDeclaredMadeForKids: Boolean(madeForKids),
           },
           contentDetails: {
             enableAutoStart: true,
             enableAutoStop: true,
-            enableDvr: true,
-            latencyPreference: 'low',
+            enableDvr: Boolean(enableDvr),
+            latencyPreference: ['ultraLow', 'low', 'normal'].includes(latencyPreference) ? latencyPreference : 'low',
           },
         }),
       }

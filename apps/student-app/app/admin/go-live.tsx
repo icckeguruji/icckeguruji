@@ -64,6 +64,9 @@ export default function AdminGoLiveScreen() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [visibility, setVisibility] = useState<'unlisted' | 'public' | 'private'>('unlisted');
+  const [latencyPreference, setLatencyPreference] = useState<'ultraLow' | 'low' | 'normal'>('low');
+  const [enableDvr, setEnableDvr] = useState(true);
+  const [madeForKids, setMadeForKids] = useState(false);
   const [thumbnailUrl, setThumbnailUrl] = useState('');
   const [thumbnailBase64, setThumbnailBase64] = useState<string | null>(null);
   const [thumbnailMimeType, setThumbnailMimeType] = useState<string>('image/jpeg');
@@ -359,6 +362,9 @@ export default function AdminGoLiveScreen() {
           description: richDescription,
           visibility,
           scheduledAt: targetScheduledIso,
+          enableDvr,
+          latencyPreference,
+          madeForKids,
           thumbnailBase64: thumbnailBase64 || undefined,
           thumbnailMimeType,
         }),
@@ -715,6 +721,46 @@ export default function AdminGoLiveScreen() {
             ))}
           </View>
 
+          {/* YouTube Studio Stream Settings: Latency, DVR, Audience */}
+          <Text style={[styles.sectionTitle, { color: theme.text, marginTop: 4 }]}>4. YouTube Stream Settings</Text>
+          <View style={styles.chipRow}>
+            {(
+              [
+                { key: 'ultraLow', label: 'Ultra-Low Latency' },
+                { key: 'low', label: 'Low Latency' },
+                { key: 'normal', label: 'Normal' },
+              ] as const
+            ).map((opt) => (
+              <TouchableOpacity
+                key={opt.key}
+                onPress={() => setLatencyPreference(opt.key)}
+                style={[styles.chip, latencyPreference === opt.key && styles.chipActive]}
+              >
+                <Text style={[styles.chipText, latencyPreference === opt.key && styles.chipTextActive]}>
+                  {opt.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <View style={styles.chipRow}>
+            <TouchableOpacity
+              onPress={() => setEnableDvr((v) => !v)}
+              style={[styles.chip, enableDvr && styles.chipActive]}
+            >
+              <Text style={[styles.chipText, enableDvr && styles.chipTextActive]}>
+                DVR Rewind: {enableDvr ? 'ON' : 'OFF'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setMadeForKids((v) => !v)}
+              style={[styles.chip, !madeForKids && styles.chipActive]}
+            >
+              <Text style={[styles.chipText, !madeForKids && styles.chipTextActive]}>
+                {madeForKids ? 'Made for Kids' : 'Not Made for Kids'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
           {/* Schedule Now vs Date & Time */}
           <Text style={[styles.sectionTitle, { color: theme.text, marginTop: 4 }]}>Schedule Date & Time</Text>
           <View style={styles.chipRow}>
@@ -941,9 +987,52 @@ export default function AdminGoLiveScreen() {
                   }
                 >
                   <Copy size={14} color="#FFFFFF" />
-                  <Text style={styles.smallBtnText}>Copy / Share Key (OBS)</Text>
+                  <Text style={styles.smallBtnText}>Copy Key (OBS)</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.smallBtn, { backgroundColor: '#DC2626' }]}
+                  onPress={() =>
+                    Share.share({
+                      message: `${title || 'Live Class'} — Watch on IDEAL COACHING CENTRE:\n${activeBroadcast.watchUrl}`,
+                    })
+                  }
+                >
+                  <Youtube size={14} color="#FFFFFF" />
+                  <Text style={styles.smallBtnText}>Share Live Link</Text>
                 </TouchableOpacity>
               </View>
+              <TouchableOpacity
+                style={[styles.smallBtn, { backgroundColor: '#2563EB', marginTop: 6 }]}
+                onPress={async () => {
+                  try {
+                    const tok = storedYtToken || (await loadLocalToken());
+                    const headers: Record<string, string> = {
+                      'Content-Type': 'application/json',
+                      'x-icc-admin-email': 'icckeguruji@gmail.com',
+                    };
+                    if (tok) headers['x-icc-yt-token'] = tok;
+                    const res = await fetch(`${API_BASE}/api/youtube/broadcast`, {
+                      method: 'POST',
+                      headers,
+                      body: JSON.stringify({
+                        action: 'update',
+                        videoId: activeBroadcast.videoId,
+                        title: title.trim() || undefined,
+                        description: description.trim() || undefined,
+                        visibility,
+                      }),
+                    });
+                    const d = await res.json();
+                    if (!res.ok || !d.success) throw new Error(d.error || 'Update failed');
+                    Alert.alert('Updated', 'YouTube Live title, description & visibility updated!');
+                  } catch (err: any) {
+                    Alert.alert('Update Error', err?.message || 'Could not update YouTube details.');
+                  }
+                }}
+              >
+                <RefreshCw size={14} color="#FFFFFF" />
+                <Text style={styles.smallBtnText}>Sync Title / Visibility to YouTube</Text>
+              </TouchableOpacity>
             </View>
           </View>
         </View>

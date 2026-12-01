@@ -16,16 +16,20 @@ import {
   Pause,
   RotateCcw,
   RotateCw,
-  SlidersHorizontal,
+  Settings,
   ShieldCheck,
   Maximize2,
   Minimize2,
+  Radio,
+  X,
 } from 'lucide-react-native';
 
 interface CleanVideoPlayerProps {
   videoId: string;
   height?: number;
   autoplay?: boolean;
+  isLive?: boolean;
+  title?: string;
 }
 
 const QUALITY_OPTIONS = [
@@ -36,7 +40,7 @@ const QUALITY_OPTIONS = [
   { key: 'medium', label: '360p' },
 ];
 
-const SPEED_OPTIONS = [1, 1.25, 1.5, 2];
+const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 export function extractYouTubeId(input: string): string {
   const raw = (input || '').trim();
@@ -64,15 +68,21 @@ export function extractYouTubeId(input: string): string {
 
 function formatTime(sec: number): string {
   const s = Math.max(0, Math.floor(sec || 0));
-  const m = Math.floor(s / 60);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
   const rem = s % 60;
+  if (h > 0) {
+    return `${h}:${m < 10 ? '0' : ''}${m}:${rem < 10 ? '0' : ''}${rem}`;
+  }
   return `${m}:${rem < 10 ? '0' : ''}${rem}`;
 }
 
 export function CleanVideoPlayer({
   videoId,
-  height = 220,
+  height = 225,
   autoplay = false,
+  isLive = false,
+  title,
 }: CleanVideoPlayerProps) {
   const webViewRef = useRef<WebView>(null);
   const fsWebViewRef = useRef<WebView>(null);
@@ -82,18 +92,55 @@ export function CleanVideoPlayer({
   const [quality, setQuality] = useState<string>('default');
   const [speed, setSpeed] = useState<number>(1);
   const [barWidth, setBarWidth] = useState<number>(1);
+  const [boxWidth, setBoxWidth] = useState<number>(360);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [fsStartSec, setFsStartSec] = useState(0);
+  const [showOverlay, setShowOverlay] = useState(true);
+  const [showSettings, setShowSettings] = useState(false);
+  const [seekFeedback, setSeekFeedback] = useState<'back' | 'fwd' | null>(null);
+
+  const lastTapRef = useRef<{ time: number; side: 'left' | 'right' | 'center' }>({
+    time: 0,
+    side: 'center',
+  });
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const cleanId = extractYouTubeId(videoId);
+
+  const resetHideTimer = (playingNow = isPlaying) => {
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    if (playingNow && !showSettings) {
+      hideTimerRef.current = setTimeout(() => {
+        setShowOverlay(false);
+      }, 3800);
+    }
+  };
 
   useEffect(() => {
     setIsPlaying(autoplay);
     setCurrentTime(0);
     setDuration(0);
+    setShowOverlay(true);
+    setShowSettings(false);
   }, [cleanId, autoplay]);
 
   useEffect(() => {
+    if (showOverlay && isPlaying && !showSettings) {
+      resetHideTimer(true);
+    } else if (!isPlaying) {
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+      setShowOverlay(true);
+    }
     return () => {
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    };
+  }, [showOverlay, isPlaying, showSettings]);
+
+  useEffect(() => {
+    return () => {
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+      if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
       if (Platform.OS !== 'web') {
         ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
       }
@@ -112,9 +159,11 @@ export function CleanVideoPlayer({
     if (isPlaying) {
       sendPlayerCmd('if (window.iccPlayer) window.iccPlayer.pauseVideo();');
       setIsPlaying(false);
+      setShowOverlay(true);
     } else {
       sendPlayerCmd('if (window.iccPlayer) window.iccPlayer.playVideo();');
       setIsPlaying(true);
+      resetHideTimer(true);
     }
   };
 
@@ -122,6 +171,17 @@ export function CleanVideoPlayer({
     const target = Math.max(0, Math.min(duration || 999999, currentTime + delta));
     setCurrentTime(target);
     sendPlayerCmd(`if (window.iccPlayer) window.iccPlayer.seekTo(${target}, true);`);
+    setSeekFeedback(delta < 0 ? 'back' : 'fwd');
+    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    feedbackTimerRef.current = setTimeout(() => setSeekFeedback(null), 650);
+    resetHideTimer(isPlaying);
+  };
+
+  const jumpToLiveEdge = () => {
+    if (duration > 0) {
+      setCurrentTime(duration);
+      sendPlayerCmd(`if (window.iccPlayer) { window.iccPlayer.seekTo(${duration}, true); window.iccPlayer.playVideo(); }`);
+    }
   };
 
   const handleSeekPress = (locationX: number) => {
@@ -130,6 +190,7 @@ export function CleanVideoPlayer({
     const target = Math.floor(ratio * duration);
     setCurrentTime(target);
     sendPlayerCmd(`if (window.iccPlayer) window.iccPlayer.seekTo(${target}, true);`);
+    resetHideTimer(isPlaying);
   };
 
   const handleQualityChange = (qKey: string) => {
@@ -143,16 +204,23 @@ export function CleanVideoPlayer({
         }
       }
     `);
+    setShowSettings(false);
+  };
+
+  const handleSpeedChange = (nextSpeed: number) => {
+    setSpeed(nextSpeed);
+    sendPlayerCmd(`if (window.iccPlayer && window.iccPlayer.setPlaybackRate) window.iccPlayer.setPlaybackRate(${nextSpeed});`);
+    setShowSettings(false);
   };
 
   const cycleSpeed = () => {
     const idx = SPEED_OPTIONS.indexOf(speed);
     const next = SPEED_OPTIONS[(idx + 1) % SPEED_OPTIONS.length];
-    setSpeed(next);
-    sendPlayerCmd(`if (window.iccPlayer && window.iccPlayer.setPlaybackRate) window.iccPlayer.setPlaybackRate(${next});`);
+    handleSpeedChange(next);
   };
 
   const enterLandscapeFullscreen = async () => {
+    setShowSettings(false);
     setFsStartSec(Math.floor(currentTime));
     if (Platform.OS !== 'web' && webViewRef.current) {
       webViewRef.current.injectJavaScript('try { if (window.iccPlayer) window.iccPlayer.pauseVideo(); } catch(e) {} true;');
@@ -163,9 +231,11 @@ export function CleanVideoPlayer({
       } catch {}
     }
     setIsFullscreen(true);
+    setShowOverlay(true);
   };
 
   const exitToPortrait = async () => {
+    setShowSettings(false);
     if (Platform.OS !== 'web') {
       try {
         await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
@@ -178,6 +248,26 @@ export function CleanVideoPlayer({
         `try { if (window.iccPlayer) { window.iccPlayer.seekTo(${resumeAt}, true); ${isPlaying ? 'window.iccPlayer.playVideo();' : ''} } } catch(e) {} true;`
       );
     }
+  };
+
+  const handleSurfaceTap = (locationX: number) => {
+    const now = Date.now();
+    const w = boxWidth || 360;
+    const side: 'left' | 'right' | 'center' =
+      locationX < w * 0.33 ? 'left' : locationX > w * 0.67 ? 'right' : 'center';
+
+    if (now - lastTapRef.current.time < 280 && lastTapRef.current.side === side && side !== 'center') {
+      lastTapRef.current = { time: 0, side: 'center' };
+      seekBy(side === 'left' ? -10 : 10);
+      return;
+    }
+
+    lastTapRef.current = { time: now, side };
+    setShowOverlay((prev) => {
+      const next = !prev;
+      if (next) resetHideTimer(isPlaying);
+      return next;
+    });
   };
 
   const handleWebViewMessage = (event: WebViewMessageEvent) => {
@@ -271,7 +361,7 @@ export function CleanVideoPlayer({
             });
           }
         } catch(e) {}
-      }, 800);
+      }, 600);
     }
   </script>
 </body>
@@ -280,91 +370,273 @@ export function CleanVideoPlayer({
 
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
 
-  const renderControls = (inFullscreen: boolean) => (
+  const renderYoutubeOverlay = (inFullscreen: boolean) => (
     <>
-      <View style={styles.controlsContainer}>
-        <Pressable
-          style={styles.progressHitArea}
-          onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
-          onPress={(e) => handleSeekPress(e.nativeEvent.locationX)}
-        >
-          <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
+      {/* Full-surface touch shield: tap toggles YouTube HUD, double-tap left/right seeks -10s/+10s */}
+      <Pressable
+        style={styles.fullTouchShield}
+        onPress={(e) => handleSurfaceTap(e.nativeEvent.locationX)}
+        onLongPress={() => {}}
+      >
+        {seekFeedback === 'back' && (
+          <View style={[styles.doubleTapBadge, { left: 26 }]}>
+            <RotateCcw size={22} color="#FFFFFF" />
+            <Text style={styles.doubleTapText}>-10s</Text>
           </View>
-          <View style={[styles.progressThumb, { left: `${Math.min(98, Math.max(0, progressPct))}%` }]} />
-        </Pressable>
+        )}
+        {seekFeedback === 'fwd' && (
+          <View style={[styles.doubleTapBadge, { right: 26 }]}>
+            <RotateCw size={22} color="#FFFFFF" />
+            <Text style={styles.doubleTapText}>+10s</Text>
+          </View>
+        )}
+      </Pressable>
 
-        <View style={styles.controlsRow}>
-          <View style={styles.leftControls}>
-            <TouchableOpacity onPress={togglePlay} style={styles.iconBtn} activeOpacity={0.7}>
-              {isPlaying ? (
-                <Pause size={16} color="#FFFFFF" fill="#FFFFFF" />
-              ) : (
-                <Play size={16} color="#FFFFFF" fill="#FFFFFF" />
-              )}
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => seekBy(-10)} style={styles.seekBtn} activeOpacity={0.7}>
-              <RotateCcw size={13} color="#CBD5E1" />
-              <Text style={styles.seekText}>10s</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => seekBy(10)} style={styles.seekBtn} activeOpacity={0.7}>
-              <RotateCw size={13} color="#CBD5E1" />
-              <Text style={styles.seekText}>10s</Text>
-            </TouchableOpacity>
-            <Text style={styles.timeLabel}>
-              {formatTime(currentTime)} / {formatTime(duration)}
-            </Text>
-          </View>
-
-          <View style={styles.rightControls}>
-            <TouchableOpacity onPress={cycleSpeed} style={styles.speedPill} activeOpacity={0.75}>
-              <Text style={styles.speedText}>{speed}x</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={inFullscreen ? exitToPortrait : enterLandscapeFullscreen}
-              style={styles.rotatePill}
-              activeOpacity={0.75}
-            >
-              {inFullscreen ? (
-                <Minimize2 size={13} color="#FFFFFF" />
-              ) : (
-                <Maximize2 size={13} color="#FFFFFF" />
-              )}
-              <Text style={styles.rotateText}>{inFullscreen ? 'Portrait' : 'Landscape'}</Text>
-            </TouchableOpacity>
-          </View>
+      {/* Always-visible minimal corner badges when overlay is hidden */}
+      {!showOverlay && (
+        <View style={styles.iccBadge} pointerEvents="none">
+          {isLive ? (
+            <>
+              <View style={styles.liveDot} />
+              <Text style={styles.liveBadgeText}>LIVE</Text>
+            </>
+          ) : (
+            <>
+              <ShieldCheck size={11} color="#38BDF8" />
+              <Text style={styles.iccBadgeText}>ICC</Text>
+            </>
+          )}
         </View>
-      </View>
+      )}
 
-      <View style={styles.qualityBar}>
-        <View style={styles.qualityLabelRow}>
-          <SlidersHorizontal size={12} color="#94A3B8" />
-          <Text style={styles.qualityLabel}>Quality:</Text>
-        </View>
-        <View style={styles.qualityPills}>
-          {QUALITY_OPTIONS.map((opt) => {
-            const active = quality === opt.key;
-            return (
+      {/* Full YouTube App Player HUD Overlay */}
+      {showOverlay && (
+        <View style={styles.ytOverlay} pointerEvents="box-none">
+          {/* Top Bar: Title / Live Badge + Gear Settings + Rotate */}
+          <View style={styles.ytTopBar}>
+            <View style={styles.ytTopLeft}>
+              {isLive ? (
+                <View style={styles.livePill}>
+                  <Radio size={11} color="#FFFFFF" />
+                  <Text style={styles.livePillText}>LIVE</Text>
+                </View>
+              ) : (
+                <View style={styles.iccPill}>
+                  <ShieldCheck size={11} color="#38BDF8" />
+                  <Text style={styles.iccBadgeText}>ICC</Text>
+                </View>
+              )}
+              {title ? (
+                <Text style={styles.ytTitleText} numberOfLines={1}>
+                  {title}
+                </Text>
+              ) : null}
+            </View>
+
+            <View style={styles.ytTopRight}>
               <TouchableOpacity
-                key={opt.key}
-                onPress={() => handleQualityChange(opt.key)}
-                style={[styles.qualityPill, active && styles.qualityPillActive]}
-                activeOpacity={0.75}
+                onPress={() => setShowSettings((prev) => !prev)}
+                style={styles.ytIconCircle}
+                activeOpacity={0.8}
               >
-                <Text style={[styles.qualityPillText, active && styles.qualityPillTextActive]}>
-                  {opt.label}
+                <Settings size={16} color="#FFFFFF" />
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={inFullscreen ? exitToPortrait : enterLandscapeFullscreen}
+                style={styles.topRightRotateBtn}
+                activeOpacity={0.8}
+              >
+                {inFullscreen ? (
+                  <Minimize2 size={14} color="#FFFFFF" />
+                ) : (
+                  <Maximize2 size={14} color="#FFFFFF" />
+                )}
+                <Text style={styles.topRightRotateText}>
+                  {inFullscreen ? 'Portrait' : 'Rotate'}
                 </Text>
               </TouchableOpacity>
-            );
-          })}
+            </View>
+          </View>
+
+          {/* Center YouTube Controls: << 10s | Play/Pause | 10s >> */}
+          <View style={styles.ytCenterRow} pointerEvents="box-none">
+            <TouchableOpacity
+              onPress={() => seekBy(-10)}
+              style={styles.ytCenterSeekBtn}
+              activeOpacity={0.75}
+            >
+              <RotateCcw size={20} color="#FFFFFF" />
+              <Text style={styles.ytCenterSeekText}>10s</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={togglePlay}
+              style={styles.ytCenterPlayBtn}
+              activeOpacity={0.8}
+            >
+              {isPlaying ? (
+                <Pause size={28} color="#FFFFFF" fill="#FFFFFF" />
+              ) : (
+                <Play size={28} color="#FFFFFF" fill="#FFFFFF" />
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => seekBy(10)}
+              style={styles.ytCenterSeekBtn}
+              activeOpacity={0.75}
+            >
+              <RotateCw size={20} color="#FFFFFF" />
+              <Text style={styles.ytCenterSeekText}>10s</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Bottom YouTube Red Scrubber + Time + Fullscreen Icon */}
+          <View style={styles.ytBottomBar}>
+            <View style={styles.ytTimeRow}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                {isLive ? (
+                  <TouchableOpacity onPress={jumpToLiveEdge} style={styles.liveDotRow}>
+                    <View style={styles.liveDot} />
+                    <Text style={styles.ytTimeText}>LIVE</Text>
+                  </TouchableOpacity>
+                ) : null}
+                <Text style={styles.ytTimeText}>
+                  {formatTime(currentTime)} / {formatTime(duration)}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={inFullscreen ? exitToPortrait : enterLandscapeFullscreen}
+                style={styles.ytFsMiniBtn}
+                activeOpacity={0.75}
+              >
+                {inFullscreen ? (
+                  <Minimize2 size={16} color="#FFFFFF" />
+                ) : (
+                  <Maximize2 size={16} color="#FFFFFF" />
+                )}
+              </TouchableOpacity>
+            </View>
+
+            <Pressable
+              style={styles.progressHitArea}
+              onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
+              onPress={(e) => handleSeekPress(e.nativeEvent.locationX)}
+            >
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
+              </View>
+              <View style={[styles.progressThumb, { left: `${Math.min(98, Math.max(0, progressPct))}%` }]} />
+            </Pressable>
+          </View>
+        </View>
+      )}
+
+      {/* YouTube-Style In-Player Settings Sheet (Quality & Speed) */}
+      {showSettings && (
+        <View style={styles.settingsSheet}>
+          <View style={styles.settingsHeader}>
+            <Text style={styles.settingsTitle}>Playback Settings</Text>
+            <TouchableOpacity onPress={() => setShowSettings(false)}>
+              <X size={16} color="#94A3B8" />
+            </TouchableOpacity>
+          </View>
+          <Text style={styles.settingsGroupLabel}>Quality</Text>
+          <View style={styles.settingsPillsRow}>
+            {QUALITY_OPTIONS.map((opt) => {
+              const active = quality === opt.key;
+              return (
+                <TouchableOpacity
+                  key={opt.key}
+                  onPress={() => handleQualityChange(opt.key)}
+                  style={[styles.qualityPill, active && styles.qualityPillActive]}
+                >
+                  <Text style={[styles.qualityPillText, active && styles.qualityPillTextActive]}>
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <Text style={[styles.settingsGroupLabel, { marginTop: 8 }]}>Speed</Text>
+          <View style={styles.settingsPillsRow}>
+            {SPEED_OPTIONS.map((spd) => {
+              const active = speed === spd;
+              return (
+                <TouchableOpacity
+                  key={spd}
+                  onPress={() => handleSpeedChange(spd)}
+                  style={[styles.qualityPill, active && styles.qualityPillActive]}
+                >
+                  <Text style={[styles.qualityPillText, active && styles.qualityPillTextActive]}>
+                    {spd}x
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+      )}
+    </>
+  );
+
+  const renderBottomBar = (inFullscreen: boolean) => (
+    <View style={styles.controlsContainer}>
+      <View style={styles.controlsRow}>
+        <View style={styles.leftControls}>
+          <TouchableOpacity onPress={togglePlay} style={styles.iconBtn} activeOpacity={0.7}>
+            {isPlaying ? (
+              <Pause size={15} color="#FFFFFF" fill="#FFFFFF" />
+            ) : (
+              <Play size={15} color="#FFFFFF" fill="#FFFFFF" />
+            )}
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => seekBy(-10)} style={styles.seekBtn} activeOpacity={0.7}>
+            <RotateCcw size={13} color="#E2E8F0" />
+            <Text style={styles.seekText}>-10s</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => seekBy(10)} style={styles.seekBtn} activeOpacity={0.7}>
+            <RotateCw size={13} color="#E2E8F0" />
+            <Text style={styles.seekText}>+10s</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.rightControls}>
+          <TouchableOpacity onPress={cycleSpeed} style={styles.speedPill} activeOpacity={0.75}>
+            <Text style={styles.speedText}>{speed}x</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setShowSettings((prev) => !prev)}
+            style={styles.speedPill}
+            activeOpacity={0.75}
+          >
+            <Text style={styles.speedText}>
+              {QUALITY_OPTIONS.find((q) => q.key === quality)?.label || 'Auto'}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={inFullscreen ? exitToPortrait : enterLandscapeFullscreen}
+            style={styles.rotatePill}
+            activeOpacity={0.75}
+          >
+            {inFullscreen ? (
+              <Minimize2 size={13} color="#FFFFFF" />
+            ) : (
+              <Maximize2 size={13} color="#FFFFFF" />
+            )}
+            <Text style={styles.rotateText}>{inFullscreen ? 'Portrait' : 'Landscape'}</Text>
+          </TouchableOpacity>
         </View>
       </View>
-    </>
+    </View>
   );
 
   return (
     <View style={styles.wrapper}>
-      <View style={[styles.playerBox, { height }]}>
+      <View
+        style={[styles.playerBox, { height }]}
+        onLayout={(e) => setBoxWidth(e.nativeEvent.layout.width)}
+      >
         {Platform.OS === 'web' ? (
           <View style={{ flex: 1, position: 'relative' }}>
             <iframe
@@ -400,37 +672,10 @@ export function CleanVideoPlayer({
           />
         )}
 
-        {/* Full-surface touch shield: completely blocks long-press Copy Link / Share / Watch on YouTube */}
-        <Pressable
-          style={styles.fullTouchShield}
-          onPress={togglePlay}
-          onLongPress={() => {}}
-        >
-          {!isPlaying && (
-            <View style={styles.centerPlayCircle}>
-              <Play size={26} color="#FFFFFF" fill="#FFFFFF" />
-            </View>
-          )}
-        </Pressable>
-
-        {/* Subtle ICC Badge */}
-        <View style={styles.iccBadge} pointerEvents="none">
-          <ShieldCheck size={11} color="#38BDF8" />
-          <Text style={styles.iccBadgeText}>ICC PLAYER</Text>
-        </View>
-
-        {/* Top-Right Quick Rotate / Fullscreen Button */}
-        <TouchableOpacity
-          onPress={enterLandscapeFullscreen}
-          style={styles.topRightRotateBtn}
-          activeOpacity={0.8}
-        >
-          <Maximize2 size={14} color="#FFFFFF" />
-          <Text style={styles.topRightRotateText}>Rotate</Text>
-        </TouchableOpacity>
+        {renderYoutubeOverlay(false)}
       </View>
 
-      {renderControls(false)}
+      {renderBottomBar(false)}
 
       {/* Landscape Fullscreen Modal */}
       <Modal
@@ -442,7 +687,10 @@ export function CleanVideoPlayer({
       >
         <StatusBar hidden={isFullscreen} />
         <View style={styles.fsContainer}>
-          <View style={styles.fsVideoArea}>
+          <View
+            style={styles.fsVideoArea}
+            onLayout={(e) => setBoxWidth(e.nativeEvent.layout.width)}
+          >
             {Platform.OS === 'web' ? (
               <iframe
                 key={`fs-${cleanId}-${quality}`}
@@ -475,31 +723,8 @@ export function CleanVideoPlayer({
                 }}
               />
             )}
-            <Pressable
-              style={styles.fullTouchShield}
-              onPress={togglePlay}
-              onLongPress={() => {}}
-            >
-              {!isPlaying && (
-                <View style={styles.centerPlayCircle}>
-                  <Play size={28} color="#FFFFFF" fill="#FFFFFF" />
-                </View>
-              )}
-            </Pressable>
-            <View style={styles.iccBadge} pointerEvents="none">
-              <ShieldCheck size={11} color="#38BDF8" />
-              <Text style={styles.iccBadgeText}>ICC FULLSCREEN</Text>
-            </View>
-            <TouchableOpacity
-              onPress={exitToPortrait}
-              style={styles.topRightRotateBtn}
-              activeOpacity={0.8}
-            >
-              <Minimize2 size={14} color="#FFFFFF" />
-              <Text style={styles.topRightRotateText}>Portrait</Text>
-            </TouchableOpacity>
+            {renderYoutubeOverlay(true)}
           </View>
-          {renderControls(true)}
         </View>
       </Modal>
     </View>
@@ -528,26 +753,152 @@ const styles = StyleSheet.create({
   },
   fullTouchShield: {
     ...StyleSheet.absoluteFillObject,
-    zIndex: 30,
-    alignItems: 'center',
-    justifyContent: 'center',
+    zIndex: 25,
     backgroundColor: 'transparent',
   },
-  centerPlayCircle: {
+  doubleTapBadge: {
+    position: 'absolute',
+    top: '38%',
+    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  doubleTapText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  ytOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 35,
+    backgroundColor: 'rgba(0, 0, 0, 0.42)',
+    justifyContent: 'space-between',
+    padding: 10,
+  },
+  ytTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  ytTopLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  ytTopRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  ytTitleText: {
+    flex: 1,
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  ytIconCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ytCenterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 28,
+  },
+  ytCenterPlayBtn: {
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+    backgroundColor: 'rgba(0, 0, 0, 0.68)',
     borderWidth: 1.5,
     borderColor: 'rgba(255, 255, 255, 0.35)',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  ytCenterSeekBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ytCenterSeekText: {
+    color: '#FFFFFF',
+    fontSize: 9.5,
+    fontWeight: '800',
+  },
+  ytBottomBar: {
+    gap: 2,
+  },
+  ytTimeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  ytTimeText: {
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  ytFsMiniBtn: {
+    padding: 4,
+  },
+  liveDotRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  liveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#EF4444',
+  },
+  livePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#DC2626',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  livePillText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  liveBadgeText: {
+    color: '#FCA5A5',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  iccPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(15, 23, 42, 0.8)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
   iccBadge: {
     position: 'absolute',
     top: 8,
     left: 10,
-    zIndex: 35,
+    zIndex: 30,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -563,16 +914,12 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
   },
   topRightRotateBtn: {
-    position: 'absolute',
-    top: 8,
-    right: 10,
-    zIndex: 35,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(37, 99, 235, 0.9)',
+    gap: 4,
+    backgroundColor: 'rgba(37, 99, 235, 0.92)',
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 6,
     borderRadius: 8,
   },
   topRightRotateText: {
@@ -580,41 +927,73 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
   },
+  settingsSheet: {
+    position: 'absolute',
+    right: 10,
+    top: 46,
+    zIndex: 45,
+    width: 245,
+    backgroundColor: 'rgba(15, 23, 42, 0.96)',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#334155',
+    padding: 12,
+  },
+  settingsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  settingsTitle: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  settingsGroupLabel: {
+    color: '#94A3B8',
+    fontSize: 10.5,
+    fontWeight: '700',
+    marginBottom: 6,
+  },
+  settingsPillsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
   controlsContainer: {
     backgroundColor: '#0F172A',
-    paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: 6,
-    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
   },
   progressHitArea: {
     width: '100%',
-    height: 24,
+    height: 22,
     justifyContent: 'center',
     position: 'relative',
   },
   progressTrack: {
     width: '100%',
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#1E293B',
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.28)',
     overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
-    backgroundColor: '#3B82F6',
-    borderRadius: 3,
+    backgroundColor: '#FF0000',
+    borderRadius: 2,
   },
   progressThumb: {
     position: 'absolute',
-    width: 14,
-    height: 14,
+    width: 13,
+    height: 13,
     borderRadius: 7,
-    backgroundColor: '#60A5FA',
-    borderWidth: 2,
+    backgroundColor: '#FF0000',
+    borderWidth: 1.5,
     borderColor: '#FFFFFF',
-    marginLeft: -7,
-    top: 5,
+    marginLeft: -6,
+    top: 4.5,
   },
   controlsRow: {
     flexDirection: 'row',
@@ -626,7 +1005,7 @@ const styles = StyleSheet.create({
   leftControls: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   rightControls: {
     flexDirection: 'row',
@@ -637,7 +1016,7 @@ const styles = StyleSheet.create({
     width: 30,
     height: 28,
     borderRadius: 6,
-    backgroundColor: '#2563EB',
+    backgroundColor: '#DC2626',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -645,24 +1024,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 5,
     borderRadius: 6,
     backgroundColor: '#1E293B',
   },
   seekText: {
-    color: '#CBD5E1',
+    color: '#E2E8F0',
     fontSize: 10.5,
     fontWeight: '700',
   },
-  timeLabel: {
-    color: '#94A3B8',
-    fontSize: 11,
-    fontWeight: '600',
-  },
   speedPill: {
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: 6,
     backgroundColor: '#1E293B',
     borderWidth: 1,
@@ -670,7 +1044,7 @@ const styles = StyleSheet.create({
   },
   speedText: {
     color: '#E2E8F0',
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '800',
   },
   rotatePill: {
@@ -678,7 +1052,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: 6,
     backgroundColor: '#2563EB',
   },
@@ -687,33 +1061,8 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '800',
   },
-  qualityBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#0B1120',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#1E293B',
-  },
-  qualityLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  qualityLabel: {
-    color: '#94A3B8',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  qualityPills: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
   qualityPill: {
-    paddingHorizontal: 9,
+    paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 6,
     backgroundColor: '#1E293B',
@@ -721,12 +1070,12 @@ const styles = StyleSheet.create({
     borderColor: '#334155',
   },
   qualityPillActive: {
-    backgroundColor: '#2563EB',
-    borderColor: '#3B82F6',
+    backgroundColor: '#DC2626',
+    borderColor: '#EF4444',
   },
   qualityPillText: {
     color: '#CBD5E1',
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '700',
   },
   qualityPillTextActive: {
