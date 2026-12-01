@@ -55,7 +55,8 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
               if (rtmpCamera.isOnPreview && !rtmpCamera.isStreaming) {
                 rtmpCamera.stopPreview()
                 val facing = if (currentFacing == "front") CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
-                rtmpCamera.startPreview(facing, 1280, 720, getDynamicCameraRotation())
+                enableFillAspectRatio()
+                rtmpCamera.startPreview(facing)
                 requestLayout()
               }
             } catch (_: Exception) {}
@@ -68,6 +69,7 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
   init {
     keepScreenOn = true
     openGlView.keepScreenOn = true
+    enableFillAspectRatio()
     lastDisplayRotation = getDeviceDisplayRotation()
     try {
       val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
@@ -164,6 +166,23 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
     }
   }
 
+  private fun enableFillAspectRatio() {
+    try {
+      val method = openGlView.javaClass.methods.firstOrNull {
+        it.name == "setAspectRatioMode" && it.parameterTypes.size == 1
+      }
+      if (method != null) {
+        val enumClass = method.parameterTypes[0]
+        val fillConst = enumClass.enumConstants?.firstOrNull {
+          it.toString().equals("Fill", ignoreCase = true)
+        }
+        if (fillConst != null) {
+          method.invoke(openGlView, fillConst)
+        }
+      }
+    } catch (_: Exception) {}
+  }
+
   private fun getDeviceDisplayRotation(): Int {
     return try {
       val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
@@ -191,7 +210,8 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
             if (rtmpCamera.isOnPreview && !rtmpCamera.isStreaming) {
               rtmpCamera.stopPreview()
               val facing = if (currentFacing == "front") CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
-              rtmpCamera.startPreview(facing, 1280, 720, getDynamicCameraRotation())
+              enableFillAspectRatio()
+              rtmpCamera.startPreview(facing)
               requestLayout()
             }
           } catch (_: Exception) {}
@@ -275,7 +295,8 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
       val facing = if (currentFacing == "front") CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
       val rotation = getDynamicCameraRotation()
       if (!rtmpCamera.isOnPreview) {
-        rtmpCamera.startPreview(facing, 1280, 720, rotation)
+        enableFillAspectRatio()
+        rtmpCamera.startPreview(facing)
       }
       // Explicit audio config: 128kbps AAC, 44100 Hz, stereo, echo cancel, noise suppress
       val audioOk = try {
@@ -323,7 +344,8 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
       // Open camera preview immediately so user can adjust angle in portrait/landscape; live starts only on Start Live
       if (!rtmpCamera.isOnPreview) {
         val facing = if (currentFacing == "front") CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
-        rtmpCamera.startPreview(facing, 1280, 720, getDynamicCameraRotation())
+        enableFillAspectRatio()
+        rtmpCamera.startPreview(facing)
       }
       if (wantStreaming && !rtmpCamera.isStreaming) {
         startBroadcast()

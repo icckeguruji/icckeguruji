@@ -351,9 +351,10 @@ const styles = StyleSheet.create({
   },
   cameraBox: {
     width: '100%',
-    aspectRatio: 16 / 9,
+    height: 340,
     backgroundColor: '#000000',
     position: 'relative',
+    overflow: 'hidden',
   },
   cameraBoxFullscreen: {
     flex: 1,
