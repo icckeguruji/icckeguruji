@@ -30,7 +30,7 @@ import com.pedro.rtplibrary.view.OpenGlView
 
 class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCheckerRtmp, SurfaceHolder.Callback {
   private val openGlView: OpenGlView = OpenGlView(context)
-  private val rtmpCamera: RtmpCamera2
+  private val rtmpCamera: RtmpCamera2 = RtmpCamera2(openGlView, this)
   private var targetRtmpUrl: String = ""
   private var wantStreaming: Boolean = false
   private var currentFacing: String = "back"
@@ -75,7 +75,6 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
     } catch (_: Exception) {}
     addView(openGlView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     openGlView.holder.addCallback(this)
-    rtmpCamera = RtmpCamera2(openGlView, this)
     openGlView.setOnTouchListener { _, event ->
       try {
         if (rtmpCamera.isOnPreview || rtmpCamera.isStreaming) {
