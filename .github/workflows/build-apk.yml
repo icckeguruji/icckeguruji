@@ -205,6 +205,24 @@ jobs:
           }
           EOF
 
+          # Add Google Maven Central mirror to settings.gradle & build.gradle to prevent transient Maven Central 502/gson failures
+          python3 -c '
+          import pathlib
+          mirror = "maven { url \"https://maven-central.storage-download.googleapis.com/maven2\" }\n        "
+          sg = pathlib.Path("apps/student-app/android/settings.gradle")
+          if sg.exists():
+              txt = sg.read_text()
+              if "maven-central.storage-download.googleapis.com" not in txt and "repositories {" in txt:
+                  txt = txt.replace("repositories {", "repositories {\n        " + mirror.strip(), 1)
+                  sg.write_text(txt)
+          bg = pathlib.Path("apps/student-app/android/build.gradle")
+          if bg.exists():
+              btxt = bg.read_text()
+              if "maven-central.storage-download.googleapis.com" not in btxt:
+                  btxt = btxt.replace("mavenCentral()", "maven { url \"https://maven-central.storage-download.googleapis.com/maven2\" }\n        mavenCentral()")
+                  bg.write_text(btxt)
+          '
+
           cat << 'EOF' >> apps/student-app/android/build.gradle
 
           allprojects {
@@ -223,7 +241,15 @@ jobs:
         run: |
           cd apps/student-app/android
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m" -x lint -x lintVitalRelease -x lintVitalAnalyzeRelease -Pandroid.kotlinVersion=1.9.25 -PkotlinVersion=1.9.25 -PreactNativeArchitectures=arm64-v8a -Pexpo.useLegacyPackaging=true
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt $attempt/3..."
+            if ./gradlew assembleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m" -x lint -x lintVitalRelease -x lintVitalAnalyzeRelease -Pandroid.kotlinVersion=1.9.25 -PkotlinVersion=1.9.25 -PreactNativeArchitectures=arm64-v8a -Pexpo.useLegacyPackaging=true; then
+              exit 0
+            fi
+            echo "Attempt $attempt failed, retrying in 10s..."
+            sleep 10
+          done
+          exit 1
 
       - name: Rename APK
         run: |
