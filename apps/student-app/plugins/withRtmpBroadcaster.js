@@ -289,14 +289,20 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
 
   override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
 
-  override fun surfaceDestroyed(holder: SurfaceHolder) {
+  fun cleanup() {
     surfaceReady = false
+    wantStreaming = false
+    hasStartedOnce = false
     setKeepScreenFlag(false)
     restoreIncomingAlerts()
     try {
       if (rtmpCamera.isStreaming) rtmpCamera.stopStream()
       if (rtmpCamera.isOnPreview) rtmpCamera.stopPreview()
     } catch (_: Exception) {}
+  }
+
+  override fun surfaceDestroyed(holder: SurfaceHolder) {
+    cleanup()
   }
 
   override fun onConnectionStartedRtmp(rtmpUrl: String) {
@@ -308,6 +314,8 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
   }
 
   override fun onConnectionFailedRtmp(reason: String) {
+    hasStartedOnce = false
+    restoreIncomingAlerts()
     try { rtmpCamera.stopStream() } catch (_: Exception) {}
     emitStatus("failed", reason)
   }
@@ -368,6 +376,11 @@ class IccRtmpBroadcasterViewManager : SimpleViewManager<IccRtmpBroadcasterView>(
   @ReactProp(name = "muted", defaultBoolean = false)
   fun setMuted(view: IccRtmpBroadcasterView, muted: Boolean) {
     view.setMuted(muted)
+  }
+
+  override fun onDropViewInstance(view: IccRtmpBroadcasterView) {
+    super.onDropViewInstance(view)
+    view.cleanup()
   }
 
   override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> {

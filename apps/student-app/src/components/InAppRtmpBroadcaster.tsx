@@ -287,7 +287,7 @@ export function InAppRtmpBroadcaster({
               streamingRef.current = false;
               setStreaming(false);
               setStreamState('idle');
-              setStatusMsg('Camera Off • Live Ended');
+              setStatusMsg('Camera Preview Ready • Live Ended');
               onLiveStopped?.();
             }}
             activeOpacity={0.85}
