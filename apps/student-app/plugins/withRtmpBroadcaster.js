@@ -296,7 +296,11 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
       val rotation = getDynamicCameraRotation()
       if (!rtmpCamera.isOnPreview) {
         enableFillAspectRatio()
-        rtmpCamera.startPreview(facing)
+        try {
+          rtmpCamera.startPreview(facing, 1280, 720, rotation)
+        } catch (_: Exception) {
+          rtmpCamera.startPreview(facing)
+        }
       }
       // Explicit audio config: 128kbps AAC, 44100 Hz, stereo, echo cancel, noise suppress
       val audioOk = try {
@@ -306,7 +310,10 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
           rtmpCamera.prepareAudio()
         }
       }
-      val videoOk = rtmpCamera.prepareVideo(1280, 720, 30, 2500 * 1024, rotation) || rtmpCamera.prepareVideo()
+      val videoOk =
+        rtmpCamera.prepareVideo(1280, 720, 30, 3500 * 1024, rotation) ||
+        rtmpCamera.prepareVideo(1280, 720, 30, 2500 * 1024, rotation) ||
+        rtmpCamera.prepareVideo()
       if (audioOk && videoOk) {
         if (isMuted) rtmpCamera.disableAudio()
         if (currentZoom > 1.0f) {
@@ -345,7 +352,11 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
       if (!rtmpCamera.isOnPreview) {
         val facing = if (currentFacing == "front") CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
         enableFillAspectRatio()
-        rtmpCamera.startPreview(facing)
+        try {
+          rtmpCamera.startPreview(facing, 1280, 720, getDynamicCameraRotation())
+        } catch (_: Exception) {
+          rtmpCamera.startPreview(facing)
+        }
       }
       if (wantStreaming && !rtmpCamera.isStreaming) {
         startBroadcast()

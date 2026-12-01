@@ -45,6 +45,7 @@ interface InAppRtmpBroadcasterProps {
   orientation?: 'portrait' | 'landscape';
   isFullscreen?: boolean;
   autoStart?: boolean;
+  isYoutubeLive?: boolean;
   onToggleOrientation?: () => void;
   onStreamStartPressed?: () => void;
   onLiveStarted?: () => void;
@@ -56,6 +57,7 @@ export function InAppRtmpBroadcaster({
   orientation = 'portrait',
   isFullscreen = false,
   autoStart = false,
+  isYoutubeLive = false,
   onToggleOrientation,
   onStreamStartPressed,
   onLiveStarted,
@@ -69,8 +71,27 @@ export function InAppRtmpBroadcaster({
   const [statusMsg, setStatusMsg] = useState('Camera Preview Ready');
   const [streamState, setStreamState] = useState<'idle' | 'connecting' | 'live' | 'failed'>('idle');
   const [liveSeconds, setLiveSeconds] = useState(0);
+  const [goingLiveSec, setGoingLiveSec] = useState(0);
   const streamingRef = useRef(false);
   const autoStartedRef = useRef(false);
+
+  // Sync live state strictly with YouTube Live confirmation
+  useEffect(() => {
+    if (streaming && isYoutubeLive) {
+      setStreamState('live');
+      setStatusMsg('LIVE');
+    }
+  }, [streaming, isYoutubeLive]);
+
+  // YouTube-style Going Live elapsed seconds while waiting for YouTube confirmation
+  useEffect(() => {
+    if (streamState !== 'connecting') {
+      setGoingLiveSec(0);
+      return;
+    }
+    const id = setInterval(() => setGoingLiveSec((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, [streamState]);
 
   useEffect(() => {
     if (streamState !== 'live') {
@@ -176,16 +197,20 @@ export function InAppRtmpBroadcaster({
             onStreamStatus={(e) => {
               const st = e?.nativeEvent?.status;
               const msg = e?.nativeEvent?.message || '';
-              setStatusMsg(msg);
               if (st === 'live' && streamingRef.current) {
-                setStreamState('live');
+                // RTMP connected — wait for YouTube confirmation before marking LIVE (keep YouTube-style Going Live timer)
+                setStreamState(isYoutubeLive ? 'live' : 'connecting');
+                setStatusMsg(isYoutubeLive ? 'LIVE' : 'Going Live on YouTube...');
                 onLiveStarted?.();
               } else if (st === 'connecting' && streamingRef.current) {
                 setStreamState('connecting');
+                setStatusMsg('Starting YouTube Live...');
               } else if (st === 'failed') {
+                setStatusMsg(msg);
                 setStreamState('failed');
                 setStreaming(false);
               } else if (st === 'stopped' && streamingRef.current) {
+                setStatusMsg(msg);
                 setStreamState('idle');
                 setStreaming(false);
                 onLiveStopped?.();
@@ -218,7 +243,11 @@ export function InAppRtmpBroadcaster({
             ]}
           />
           <Text style={styles.statusOverlayText}>
-            {streamState === 'live' ? `LIVE • ${formatDuration(liveSeconds)}` : statusMsg}
+            {streamState === 'live'
+              ? `LIVE • ${formatDuration(liveSeconds)}`
+              : streamState === 'connecting'
+              ? `Going Live • ${goingLiveSec}s`
+              : statusMsg}
           </Text>
         </View>
 

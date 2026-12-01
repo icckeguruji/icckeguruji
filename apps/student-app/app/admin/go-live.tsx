@@ -494,9 +494,7 @@ export default function AdminGoLiveScreen() {
       }
       setActiveBroadcast((prev) => (prev ? { ...prev, state: nextStatus } : prev));
 
-      if (nextStatus === 'live') {
-        Alert.alert('Live Started', 'Broadcast is now LIVE on YouTube and Student App together!');
-      } else {
+      if (nextStatus === 'complete') {
         Alert.alert('Live Ended & Saved', 'Live class ended and automatically saved to Recorded Videos!');
       }
     } catch (e: any) {
@@ -942,6 +940,7 @@ export default function AdminGoLiveScreen() {
               orientation={orientation}
               isFullscreen={isLandscapeFullscreen}
               autoStart={autoStartBroadcaster}
+              isYoutubeLive={activeBroadcast.state === 'live'}
               onToggleOrientation={handleToggleOrientation}
               onStreamStartPressed={async () => {
                 academicService.setActiveBroadcastVideoId(activeBroadcast.videoId);

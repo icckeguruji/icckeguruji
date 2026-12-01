@@ -22,6 +22,8 @@ import {
   Minimize2,
   Radio,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react-native';
 
 interface CleanVideoPlayerProps {
@@ -98,6 +100,7 @@ export function CleanVideoPlayer({
   const [showOverlay, setShowOverlay] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
   const [seekFeedback, setSeekFeedback] = useState<'back' | 'fwd' | null>(null);
+  const [videoZoom, setVideoZoom] = useState<number>(1.0);
 
   const lastTapRef = useRef<{ time: number; side: 'left' | 'right' | 'center' }>({
     time: 0,
@@ -153,6 +156,17 @@ export function CleanVideoPlayer({
     if (Platform.OS !== 'web' && activeWebRef.current) {
       activeWebRef.current.injectJavaScript(`try { ${js} } catch(e) {} true;`);
     }
+  };
+
+  useEffect(() => {
+    sendPlayerCmd(
+      `var p = document.getElementById('player'); if (p) { p.style.transform = 'scale(${videoZoom})'; p.style.transformOrigin = 'center center'; }`
+    );
+  }, [videoZoom, isFullscreen]);
+
+  const adjustVideoZoom = (delta: number) => {
+    setVideoZoom((prev) => Math.min(1.8, Math.max(1.0, Number((prev + delta).toFixed(2)))));
+    resetHideTimer(isPlaying);
   };
 
   const togglePlay = () => {
@@ -222,6 +236,7 @@ export function CleanVideoPlayer({
   const enterLandscapeFullscreen = async () => {
     setShowSettings(false);
     setFsStartSec(Math.floor(currentTime));
+    setVideoZoom(1.22); // Auto-fill 20:9 / 21:9 screens edge-to-edge without black bars
     if (Platform.OS !== 'web' && webViewRef.current) {
       webViewRef.current.injectJavaScript('try { if (window.iccPlayer) window.iccPlayer.pauseVideo(); } catch(e) {} true;');
     }
@@ -236,6 +251,7 @@ export function CleanVideoPlayer({
 
   const exitToPortrait = async () => {
     setShowSettings(false);
+    setVideoZoom(1.0);
     if (Platform.OS !== 'web') {
       try {
         await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
@@ -290,7 +306,7 @@ export function CleanVideoPlayer({
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
     html, body { width: 100%; height: 100%; background: #000; overflow: hidden; }
-    #player { width: 100%; height: 100%; pointer-events: none; }
+    #player { width: 100%; height: 100%; pointer-events: none; transform: scale(${videoZoom}); transform-origin: center center; transition: transform 0.15s ease-out; }
     .touch-shield {
       position: fixed; inset: 0; z-index: 9999;
       background: transparent;
@@ -434,6 +450,19 @@ export function CleanVideoPlayer({
             </View>
 
             <View style={styles.ytTopRight}>
+              {inFullscreen && (
+                <View style={styles.zoomPill}>
+                  <TouchableOpacity onPress={() => adjustVideoZoom(-0.12)} style={styles.zoomMiniBtn}>
+                    <ZoomOut size={14} color="#FFFFFF" />
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => setVideoZoom((z) => (z > 1.05 ? 1.0 : 1.25))}>
+                    <Text style={styles.zoomLabelText}>{videoZoom.toFixed(1)}x</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => adjustVideoZoom(0.12)} style={styles.zoomMiniBtn}>
+                    <ZoomIn size={14} color="#FFFFFF" />
+                  </TouchableOpacity>
+                </View>
+              )}
               <TouchableOpacity
                 onPress={() => setShowSettings((prev) => !prev)}
                 style={styles.ytIconCircle}
@@ -809,6 +838,27 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(15, 23, 42, 0.78)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  zoomPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(15, 23, 42, 0.82)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+  },
+  zoomMiniBtn: {
+    padding: 3,
+  },
+  zoomLabelText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+    minWidth: 28,
+    textAlign: 'center',
   },
   ytCenterRow: {
     flexDirection: 'row',
