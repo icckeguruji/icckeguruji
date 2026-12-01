@@ -73,11 +73,12 @@ export default function PublicHomePage() {
   return (
     <div className="space-y-16 pb-20">
       {/* Hero Section */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-blue-50 via-white to-white py-14 sm:py-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section className="relative overflow-hidden bg-gradient-to-b from-blue-50/90 via-indigo-50/30 to-white py-14 sm:py-22 border-b border-slate-100">
+        <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[720px] h-[360px] rounded-full bg-gradient-to-r from-blue-400/20 via-indigo-400/20 to-amber-300/15 blur-3xl" />
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center space-y-6 max-w-3xl mx-auto">
             {/* Top Pill */}
-            <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-blue-100 text-blue-800 text-xs font-bold">
+            <div className="inline-flex items-center space-x-2 px-4 py-1.5 rounded-full bg-white/90 backdrop-blur-sm border border-blue-200/80 shadow-sm text-blue-800 text-xs font-bold">
               <span>
                 {t(
                   '📍 सरोतिया, महागामा, गोड्डा (झारखंड) • सत्र 2026-27 नामांकन प्रारंभ',
@@ -86,11 +87,15 @@ export default function PublicHomePage() {
               </span>
             </div>
 
-            <h1 className="text-3xl sm:text-5xl font-black text-slate-900 leading-tight sm:leading-tight tracking-tight">
-              Your Trusted Pathway to <span className="text-blue-600">Top Scores</span> & Academic Ranks
+            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-slate-900 leading-[1.12] tracking-tight">
+              Your Trusted Pathway to{' '}
+              <span className="bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 bg-clip-text text-transparent">
+                Top Scores
+              </span>{' '}
+              &amp; Academic Ranks
             </h1>
 
-            <p className="text-base sm:text-lg text-slate-600 leading-relaxed">
+            <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl mx-auto">
               {t(
                 'डायरेक्टर बड़े सर के मार्गदर्शन में कक्षा 1 से 12वीं तक की संपूर्ण तैयारी। दैनिक लाइव कक्षाएं, हस्तलिखित नोट्स एवं साप्ताहिक रविवार टेस्ट।',
                 'Comprehensive coaching for Classes 1 through 12 under Director BADE SIR. Daily live lectures, handwritten chapter notes, and weekly Sunday mock exams.'
@@ -98,9 +103,12 @@ export default function PublicHomePage() {
             </p>
 
             {/* Stats Row */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 pt-2">
               {stats.map((s, i) => (
-                <div key={i} className="bg-white border border-slate-200 rounded-2xl p-3 shadow-xs text-center">
+                <div
+                  key={i}
+                  className="bg-white/90 backdrop-blur-sm border border-slate-200/90 rounded-2xl p-3.5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all text-center"
+                >
                   <div className="text-base sm:text-lg font-black text-blue-700">{s.value}</div>
                   <div className="text-[11px] text-slate-500 font-semibold mt-0.5">{s.label}</div>
                 </div>
@@ -237,12 +245,12 @@ export default function PublicHomePage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3">
-            <div className="w-12 h-12 rounded-xl bg-red-50 text-red-600 flex items-center justify-center">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-8">
+          <div className="group p-6 rounded-2xl bg-white border border-slate-200/90 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-200 space-y-3">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-red-500 to-rose-600 text-white flex items-center justify-center shadow-md shadow-red-500/20 group-hover:scale-105 transition-transform">
               <Video className="w-6 h-6" />
             </div>
-            <h3 className="font-bold text-base text-slate-900">
+            <h3 className="font-extrabold text-base text-slate-900">
               {t('यूट्यूब लाइव एवं रिकॉर्डेड कक्षाएं', 'Live & Recorded Video Classes')}
             </h3>
             <p className="text-xs text-slate-500 leading-relaxed">
@@ -253,11 +261,11 @@ export default function PublicHomePage() {
             </p>
           </div>
 
-          <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3">
-            <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+          <div className="group p-6 rounded-2xl bg-white border border-slate-200/90 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-200 space-y-3">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-md shadow-blue-500/20 group-hover:scale-105 transition-transform">
               <FileText className="w-6 h-6" />
             </div>
-            <h3 className="font-bold text-base text-slate-900">
+            <h3 className="font-extrabold text-base text-slate-900">
               {t('हस्तलिखित टॉपर नोट्स', 'Handwritten Topper Notes')}
             </h3>
             <p className="text-xs text-slate-500 leading-relaxed">
@@ -268,11 +276,11 @@ export default function PublicHomePage() {
             </p>
           </div>
 
-          <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-3">
-            <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+          <div className="group p-6 rounded-2xl bg-white border border-slate-200/90 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-200 space-y-3">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md shadow-emerald-500/20 group-hover:scale-105 transition-transform">
               <Award className="w-6 h-6" />
             </div>
-            <h3 className="font-bold text-base text-slate-900">
+            <h3 className="font-extrabold text-base text-slate-900">
               {t('साप्ताहिक रविवार टेस्ट सीरीज', 'Weekly Sunday Test Series')}
             </h3>
             <p className="text-xs text-slate-500 leading-relaxed">
@@ -348,7 +356,7 @@ export default function PublicHomePage() {
             {courses.map((c) => (
               <div
                 key={c.id}
-                className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition flex flex-col justify-between"
+                className="group bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-200 flex flex-col justify-between"
               >
                 <div className="h-44 bg-slate-950 relative overflow-hidden flex items-center justify-center">
                   <img

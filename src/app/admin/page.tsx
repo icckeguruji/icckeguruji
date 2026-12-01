@@ -539,72 +539,72 @@ export default function AdminDashboardPage() {
         )}
 
         {/* Actionable Quick Navigation Bar */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <Link
             href="/admin/payments"
-            className="flex items-center justify-between p-3.5 bg-white rounded-xl border border-slate-200 hover:border-amber-300 hover:bg-amber-50/30 transition shadow-xs"
+            className="group flex items-center justify-between p-4 bg-white rounded-2xl border border-slate-200/90 hover:border-amber-300 hover:shadow-md hover:-translate-y-0.5 transition-all shadow-sm"
           >
             <div>
               <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pending Approvals</p>
-              <p className="text-lg font-black text-slate-800">{stats.pendingPayments} Payments</p>
+              <p className="text-lg font-black text-slate-900 mt-0.5">{stats.pendingPayments} Payments</p>
             </div>
-            <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">Review</span>
+            <span className="px-3 py-1.5 rounded-xl bg-amber-100 group-hover:bg-amber-500 group-hover:text-white text-amber-800 text-xs font-bold transition">Review</span>
           </Link>
           <Link
             href="/admin/live-classes"
-            className="flex items-center justify-between p-3.5 bg-white rounded-xl border border-slate-200 hover:border-blue-300 hover:bg-blue-50/30 transition shadow-xs"
+            className="group flex items-center justify-between p-4 bg-white rounded-2xl border border-slate-200/90 hover:border-blue-300 hover:shadow-md hover:-translate-y-0.5 transition-all shadow-sm"
           >
             <div>
               <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Live Classes</p>
-              <p className="text-lg font-black text-slate-800">Schedule & Broadcast</p>
+              <p className="text-lg font-black text-slate-900 mt-0.5">Schedule &amp; Broadcast</p>
             </div>
-            <span className="px-2.5 py-1 rounded-lg bg-blue-100 text-blue-800 text-xs font-bold">Manage</span>
+            <span className="px-3 py-1.5 rounded-xl bg-blue-100 group-hover:bg-blue-600 group-hover:text-white text-blue-800 text-xs font-bold transition">Manage</span>
           </Link>
           <Link
             href="/admin/whatsapp"
-            className="flex items-center justify-between p-3.5 bg-white rounded-xl border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/30 transition shadow-xs"
+            className="group flex items-center justify-between p-4 bg-white rounded-2xl border border-slate-200/90 hover:border-emerald-300 hover:shadow-md hover:-translate-y-0.5 transition-all shadow-sm"
           >
             <div>
               <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Miss Zoya Bot</p>
-              <p className="text-lg font-black text-slate-800">WhatsApp & Alerts</p>
+              <p className="text-lg font-black text-slate-900 mt-0.5">WhatsApp &amp; Alerts</p>
             </div>
-            <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold">Open</span>
+            <span className="px-3 py-1.5 rounded-xl bg-emerald-100 group-hover:bg-emerald-600 group-hover:text-white text-emerald-800 text-xs font-bold transition">Open</span>
           </Link>
         </div>
 
         {/* Primary KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Total Students */}
-          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
                 {t('कुल विद्यार्थी', 'Total Students')}
               </span>
-              <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-blue-600 text-white flex items-center justify-center shadow-sm shadow-blue-500/25">
                 <Users className="w-5 h-5" />
               </div>
             </div>
             <div className="mt-3">
-              <h3 className="text-2xl font-bold text-slate-800">{stats.totalStudents}</h3>
-              <p className="text-xs text-emerald-600 font-medium mt-1 flex items-center">
-                <TrendingUp className="w-3 h-3 mr-1" />
+              <h3 className="text-2xl font-black text-slate-900">{stats.totalStudents}</h3>
+              <p className="text-xs text-emerald-600 font-semibold mt-1 flex items-center">
+                <TrendingUp className="w-3.5 h-3.5 mr-1" />
                 {stats.activeStudents} {t('सक्रिय अध्येता', 'Active Learners')}
               </p>
             </div>
           </div>
 
           {/* Total Courses */}
-          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">
+              <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
                 {t('सक्रिय पाठ्यक्रम', 'Published Courses')}
               </span>
-              <div className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center shadow-sm shadow-indigo-500/25">
                 <BookOpen className="w-5 h-5" />
               </div>
             </div>
             <div className="mt-3">
-              <h3 className="text-2xl font-bold text-slate-800">{courses.length}</h3>
+              <h3 className="text-2xl font-black text-slate-900">{courses.length}</h3>
               <p className="text-xs text-slate-500 mt-1">
                 {t('सत्र 2026-27 पाठ्यक्रम', 'Session 2026-27 Courses')}
               </p>

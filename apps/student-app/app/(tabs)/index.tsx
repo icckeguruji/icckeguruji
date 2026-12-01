@@ -276,7 +276,11 @@ export default function StudentHomeScreen() {
                 {liveItem.youtube_video_id ? (
                   <View style={{ width: '100%', aspectRatio: 16 / 9, borderRadius: 12, overflow: 'hidden', marginVertical: 10, backgroundColor: isDark ? '#020617' : '#F1F5F9', borderWidth: 1, borderColor: theme.cardBorder }}>
                     <Image
-                      source={{ uri: `https://img.youtube.com/vi/${liveItem.youtube_video_id}/mqdefault.jpg` }}
+                      source={{
+                        uri:
+                          (liveItem as any).thumbnail_url ||
+                          `https://img.youtube.com/vi/${liveItem.youtube_video_id}/mqdefault.jpg`,
+                      }}
                       style={{ width: '100%', height: '100%' }}
                       resizeMode="contain"
                     />
@@ -750,14 +754,19 @@ const styles = StyleSheet.create({
   },
   resumeCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 12,
+    borderRadius: 16,
+    padding: 13,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     borderWidth: 1,
     borderColor: '#E2E8F0',
     marginTop: 10,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
   },
   resumeThumb: {
     width: 44,
@@ -798,17 +807,22 @@ const styles = StyleSheet.create({
   gridItem: {
     flex: 1,
     backgroundColor: '#FFFFFF',
-    paddingVertical: 12,
+    paddingVertical: 14,
     paddingHorizontal: 6,
-    borderRadius: 14,
+    borderRadius: 16,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 5,
+    elevation: 2,
   },
   iconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 6,
