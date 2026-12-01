@@ -208,7 +208,7 @@ export default function CourseDetailsScreen() {
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
         aspect: [16, 9],
-        quality: 0.7,
+        quality: 0.35,
         base64: true,
       });
       if (res.canceled || !res.assets[0]?.base64) return;

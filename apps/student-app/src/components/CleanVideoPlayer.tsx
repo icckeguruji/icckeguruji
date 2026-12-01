@@ -248,6 +248,11 @@ export function CleanVideoPlayer({
               e.target.setPlaybackQuality('${quality}');
               if (${speed} !== 1 && e.target.setPlaybackRate) e.target.setPlaybackRate(${speed});
               if (${shouldAutoplay ? 'true' : 'false'}) e.target.playVideo();
+              postMsg({
+                type: 'progress',
+                currentTime: e.target.getCurrentTime ? (e.target.getCurrentTime() || 0) : 0,
+                duration: e.target.getDuration ? (e.target.getDuration() || 0) : 0
+              });
             } catch(err) {}
           },
           onStateChange: function(e) {
@@ -279,11 +284,14 @@ export function CleanVideoPlayer({
     <>
       <View style={styles.controlsContainer}>
         <Pressable
-          style={styles.progressTrack}
+          style={styles.progressHitArea}
           onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
           onPress={(e) => handleSeekPress(e.nativeEvent.locationX)}
         >
-          <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
+          <View style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
+          </View>
+          <View style={[styles.progressThumb, { left: `${Math.min(98, Math.max(0, progressPct))}%` }]} />
         </Pressable>
 
         <View style={styles.controlsRow}>
@@ -410,6 +418,16 @@ export function CleanVideoPlayer({
           <ShieldCheck size={11} color="#38BDF8" />
           <Text style={styles.iccBadgeText}>ICC PLAYER</Text>
         </View>
+
+        {/* Top-Right Quick Rotate / Fullscreen Button */}
+        <TouchableOpacity
+          onPress={enterLandscapeFullscreen}
+          style={styles.topRightRotateBtn}
+          activeOpacity={0.8}
+        >
+          <Maximize2 size={14} color="#FFFFFF" />
+          <Text style={styles.topRightRotateText}>Rotate</Text>
+        </TouchableOpacity>
       </View>
 
       {renderControls(false)}
@@ -472,6 +490,14 @@ export function CleanVideoPlayer({
               <ShieldCheck size={11} color="#38BDF8" />
               <Text style={styles.iccBadgeText}>ICC FULLSCREEN</Text>
             </View>
+            <TouchableOpacity
+              onPress={exitToPortrait}
+              style={styles.topRightRotateBtn}
+              activeOpacity={0.8}
+            >
+              <Minimize2 size={14} color="#FFFFFF" />
+              <Text style={styles.topRightRotateText}>Portrait</Text>
+            </TouchableOpacity>
           </View>
           {renderControls(true)}
         </View>
@@ -536,12 +562,36 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 0.4,
   },
+  topRightRotateBtn: {
+    position: 'absolute',
+    top: 8,
+    right: 10,
+    zIndex: 35,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(37, 99, 235, 0.9)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  topRightRotateText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
   controlsContainer: {
     backgroundColor: '#0F172A',
     paddingHorizontal: 12,
     paddingTop: 8,
     paddingBottom: 6,
     gap: 8,
+  },
+  progressHitArea: {
+    width: '100%',
+    height: 24,
+    justifyContent: 'center',
+    position: 'relative',
   },
   progressTrack: {
     width: '100%',
@@ -555,10 +605,23 @@ const styles = StyleSheet.create({
     backgroundColor: '#3B82F6',
     borderRadius: 3,
   },
+  progressThumb: {
+    position: 'absolute',
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#60A5FA',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    marginLeft: -7,
+    top: 5,
+  },
   controlsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 6,
   },
   leftControls: {
     flexDirection: 'row',

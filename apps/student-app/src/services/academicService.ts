@@ -1800,9 +1800,17 @@ class AcademicRepository {
     const freshThumbUrl =
       data.thumbnailUrl || `https://i.ytimg.com/vi/${youtubeVideoId}/hqdefault.jpg?t=${Date.now()}`;
     this.lectures = this.lectures.map((l) =>
-      l.id === lectureId ? ({ ...l, thumbnail_url: freshThumbUrl } as any) : l
+      l.id === lectureId || l.youtube_video_id === youtubeVideoId
+        ? ({ ...l, thumbnail_url: freshThumbUrl } as any)
+        : l
+    );
+    this.liveClasses = this.liveClasses.map((l) =>
+      l.id === lectureId || l.youtube_video_id === youtubeVideoId
+        ? ({ ...l, thumbnail_url: freshThumbUrl } as any)
+        : l
     );
     await this.persist('icc_recorded_lectures', this.lectures);
+    await this.persist('icc_live_classes', this.liveClasses);
     this.notify();
     return freshThumbUrl;
   }
@@ -2235,25 +2243,38 @@ class AcademicRepository {
             upsert: true,
           });
         if (!upErr) {
-          // Try long-lived signed URL first (works for private buckets), then public URL
-          const { data: signedData } = await supabase.storage
-            .from('study-materials')
-            .createSignedUrl(safePath, 60 * 60 * 24 * 365);
-          if (signedData?.signedUrl) {
-            return signedData.signedUrl;
-          }
-          const { data: pubData } = supabase.storage
-            .from('study-materials')
-            .getPublicUrl(safePath);
-          if (pubData?.publicUrl) {
-            return pubData.publicUrl;
-          }
           return safePath;
-        } else {
-          console.warn('Supabase storage upload error:', upErr.message);
         }
+        console.warn('Direct Supabase storage upload failed, trying signed upload API:', upErr.message);
       } catch (e) {
-        console.warn('uploadPdfFile cloud upload error:', e);
+        console.warn('uploadPdfFile direct upload error:', e);
+      }
+
+      // Reliable server-signed upload fallback (bypasses Storage RLS for any PDF size)
+      try {
+        const initRes = await fetch('https://icconline.vercel.app/api/storage/study-material', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-icc-admin-email': 'icckeguruji@gmail.com',
+          },
+          body: JSON.stringify({ fileName: cleanName, folder }),
+        });
+        const initData = await initRes.json();
+        if (initRes.ok && initData.success && initData.signedUploadUrl && initData.path) {
+          const uploadRes = await FileSystem.uploadAsync(initData.signedUploadUrl, persistentUri, {
+            httpMethod: 'PUT',
+            headers: {
+              'Content-Type': 'application/pdf',
+            },
+          });
+          if (uploadRes.status >= 200 && uploadRes.status < 300) {
+            return initData.path;
+          }
+          console.warn('Signed PUT PDF upload failed with status:', uploadRes.status);
+        }
+      } catch (apiErr) {
+        console.warn('Signed PDF upload API error:', apiErr);
       }
     }
 

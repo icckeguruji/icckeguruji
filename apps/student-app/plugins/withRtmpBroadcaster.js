@@ -12,8 +12,11 @@ const BROADCASTER_VIEW_KT = `package com.idealcoaching.app
 
 import android.app.NotificationManager
 import android.content.Context
+import android.hardware.display.DisplayManager
 import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.SurfaceHolder
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -38,10 +41,38 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
   private var currentZoom: Float = 1.0f
   private var prevRingerMode: Int = AudioManager.RINGER_MODE_NORMAL
   private var alertsSilenced: Boolean = false
+  private var lastDisplayRotation: Int = -1
+  private val displayListener = object : DisplayManager.DisplayListener {
+    override fun onDisplayAdded(displayId: Int) {}
+    override fun onDisplayRemoved(displayId: Int) {}
+    override fun onDisplayChanged(displayId: Int) {
+      val rotNow = getDeviceDisplayRotation()
+      if (rotNow != lastDisplayRotation) {
+        lastDisplayRotation = rotNow
+        if (surfaceReady && rtmpCamera.isOnPreview && !rtmpCamera.isStreaming) {
+          postDelayed({
+            try {
+              if (rtmpCamera.isOnPreview && !rtmpCamera.isStreaming) {
+                rtmpCamera.stopPreview()
+                val facing = if (currentFacing == "front") CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
+                rtmpCamera.startPreview(facing, 1280, 720, getDynamicCameraRotation())
+                requestLayout()
+              }
+            } catch (_: Exception) {}
+          }, 150)
+        }
+      }
+    }
+  }
 
   init {
     keepScreenOn = true
     openGlView.keepScreenOn = true
+    lastDisplayRotation = getDeviceDisplayRotation()
+    try {
+      val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+      dm?.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
+    } catch (_: Exception) {}
     addView(openGlView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     openGlView.holder.addCallback(this)
     rtmpCamera = RtmpCamera2(openGlView, this)
@@ -134,19 +165,34 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
     }
   }
 
+  private fun getDeviceDisplayRotation(): Int {
+    return try {
+      val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+      @Suppress("DEPRECATION")
+      wm?.defaultDisplay?.rotation ?: 0
+    } catch (_: Exception) { 0 }
+  }
+
+  private fun getDynamicCameraRotation(): Int {
+    return try {
+      CameraHelper.getCameraOrientation(context)
+    } catch (_: Exception) {
+      if (targetOrientation == "landscape") 0 else 90
+    }
+  }
+
   fun setOrientation(orientation: String?) {
     val next = orientation ?: "portrait"
     if (next != targetOrientation) {
       targetOrientation = next
-      // Restart preview after layout settles so camera aspect/rotation matches landscape or portrait
+      // Restart preview after layout settles so camera aspect/rotation matches both landscape sides & portrait
       if (surfaceReady && rtmpCamera.isOnPreview && !rtmpCamera.isStreaming) {
         postDelayed({
           try {
             if (rtmpCamera.isOnPreview && !rtmpCamera.isStreaming) {
               rtmpCamera.stopPreview()
               val facing = if (currentFacing == "front") CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
-              val rot = if (targetOrientation == "landscape") 0 else CameraHelper.getCameraOrientation(context)
-              rtmpCamera.startPreview(facing, 1280, 720, rot)
+              rtmpCamera.startPreview(facing, 1280, 720, getDynamicCameraRotation())
               requestLayout()
             }
           } catch (_: Exception) {}
@@ -228,7 +274,7 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
     silenceIncomingAlerts()
     try {
       val facing = if (currentFacing == "front") CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
-      val rotation = if (targetOrientation == "landscape") 0 else CameraHelper.getCameraOrientation(context)
+      val rotation = getDynamicCameraRotation()
       if (!rtmpCamera.isOnPreview) {
         rtmpCamera.startPreview(facing, 1280, 720, rotation)
       }
@@ -278,8 +324,7 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
       // Open camera preview immediately so user can adjust angle in portrait/landscape; live starts only on Start Live
       if (!rtmpCamera.isOnPreview) {
         val facing = if (currentFacing == "front") CameraHelper.Facing.FRONT else CameraHelper.Facing.BACK
-        val rot = if (targetOrientation == "landscape") 0 else CameraHelper.getCameraOrientation(context)
-        rtmpCamera.startPreview(facing, 1280, 720, rot)
+        rtmpCamera.startPreview(facing, 1280, 720, getDynamicCameraRotation())
       }
       if (wantStreaming && !rtmpCamera.isStreaming) {
         startBroadcast()
@@ -295,6 +340,10 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
     hasStartedOnce = false
     setKeepScreenFlag(false)
     restoreIncomingAlerts()
+    try {
+      val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+      dm?.unregisterDisplayListener(displayListener)
+    } catch (_: Exception) {}
     try {
       if (rtmpCamera.isStreaming) rtmpCamera.stopStream()
       if (rtmpCamera.isOnPreview) rtmpCamera.stopPreview()

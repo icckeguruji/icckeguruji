@@ -134,19 +134,41 @@ export default function SecurePdfViewerScreen() {
       return;
     }
 
+    const fetchSignedFromApi = async (storagePath: string): Promise<string | null> => {
+      try {
+        const res = await fetch(
+          `https://icconline.vercel.app/api/storage/study-material?path=${encodeURIComponent(storagePath)}`
+        );
+        const data = await res.json();
+        if (res.ok && data?.signedUrl) return data.signedUrl;
+      } catch {}
+      return null;
+    };
+
     if (rawPath.startsWith('http://') || rawPath.startsWith('https://')) {
-      // If it's a Supabase public URL on a private bucket, also try refreshing a signed URL if needed
-      if (rawPath.includes('/storage/v1/object/public/study-materials/') && isSupabaseConfigured) {
+      // Refresh Supabase signed URL if it points to private 'study-materials' bucket
+      const matchMarker =
+        rawPath.includes('/storage/v1/object/public/study-materials/')
+          ? '/storage/v1/object/public/study-materials/'
+          : rawPath.includes('/storage/v1/object/sign/study-materials/')
+          ? '/storage/v1/object/sign/study-materials/'
+          : null;
+      if (matchMarker) {
         try {
-          const storagePath = decodeURIComponent(
-            rawPath.split('/storage/v1/object/public/study-materials/')[1].split('?')[0]
-          );
-          const { data: signedData } = await supabase.storage
-            .from('study-materials')
-            .createSignedUrl(storagePath, 3600);
-          if (signedData?.signedUrl) {
-            setResolvedPdfUrl(signedData.signedUrl);
+          const storagePath = decodeURIComponent(rawPath.split(matchMarker)[1].split('?')[0]);
+          const apiSigned = await fetchSignedFromApi(storagePath);
+          if (apiSigned) {
+            setResolvedPdfUrl(apiSigned);
             return;
+          }
+          if (isSupabaseConfigured) {
+            const { data: signedData } = await supabase.storage
+              .from('study-materials')
+              .createSignedUrl(storagePath, 3600);
+            if (signedData?.signedUrl) {
+              setResolvedPdfUrl(signedData.signedUrl);
+              return;
+            }
           }
         } catch {}
       }
@@ -155,6 +177,12 @@ export default function SecurePdfViewerScreen() {
     }
 
     // Relative storage path in Supabase 'study-materials' bucket
+    const apiSigned = await fetchSignedFromApi(rawPath);
+    if (apiSigned) {
+      setResolvedPdfUrl(apiSigned);
+      return;
+    }
+
     if (isSupabaseConfigured) {
       try {
         const { data: signedData } = await supabase.storage

@@ -298,13 +298,30 @@ export default function AdminGoLiveScreen() {
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
         aspect: [16, 9],
-        quality: 0.7,
+        quality: 0.35,
         base64: true,
       });
       if (!res.canceled && res.assets[0]?.uri) {
-        setThumbnailUrl(res.assets[0].uri);
-        setThumbnailBase64(res.assets[0].base64 || null);
-        setThumbnailMimeType(res.assets[0].mimeType || 'image/jpeg');
+        const asset = res.assets[0];
+        setThumbnailUrl(asset.uri);
+        setThumbnailBase64(asset.base64 || null);
+        setThumbnailMimeType(asset.mimeType || 'image/jpeg');
+
+        // If a broadcast is already active/created, apply the thumbnail to YouTube immediately
+        if (activeBroadcast?.videoId && asset.base64) {
+          try {
+            await academicService.updateVideoThumbnail(
+              activeBroadcast.liveClassId || activeBroadcast.videoId,
+              activeBroadcast.videoId,
+              asset.base64,
+              asset.mimeType || 'image/jpeg'
+            );
+            await refreshScheduledLives();
+            Alert.alert('Thumbnail Updated', 'Live class thumbnail updated on YouTube and App!');
+          } catch (thumbErr: any) {
+            Alert.alert('Thumbnail Error', thumbErr?.message || 'Could not upload thumbnail to YouTube.');
+          }
+        }
       }
     } catch {}
   };
@@ -323,7 +340,6 @@ export default function AdminGoLiveScreen() {
       };
       if (tok) headers['x-icc-yt-token'] = tok;
 
-      const trimmedThumb = thumbnailUrl.trim();
       const targetScheduledIso =
         scheduleMode === 'later'
           ? scheduledDate.toISOString()
@@ -343,7 +359,6 @@ export default function AdminGoLiveScreen() {
           description: richDescription,
           visibility,
           scheduledAt: targetScheduledIso,
-          thumbnailUrl: trimmedThumb.startsWith('http') ? trimmedThumb : undefined,
           thumbnailBase64: thumbnailBase64 || undefined,
           thumbnailMimeType,
         }),
@@ -353,10 +368,8 @@ export default function AdminGoLiveScreen() {
         throw new Error(data.error || 'Failed to create YouTube broadcast.');
       }
 
-      const persistedThumbUrl = trimmedThumb.startsWith('http')
-        ? trimmedThumb
-        : data.thumbnailSet
-        ? `https://i.ytimg.com/vi/${data.videoId}/hqdefault.jpg`
+      const persistedThumbUrl = data.thumbnailSet
+        ? `https://i.ytimg.com/vi/${data.videoId}/hqdefault.jpg?t=${Date.now()}`
         : undefined;
 
       const saved = await academicService.scheduleLiveClass({
@@ -422,7 +435,7 @@ export default function AdminGoLiveScreen() {
 
       let ytData: any = {};
       let ytError: string | null = null;
-      try {
+      const callTransitionOnce = async () => {
         const res = await fetch(`${API_BASE}/api/youtube/broadcast`, {
           method: 'POST',
           headers,
@@ -432,9 +445,30 @@ export default function AdminGoLiveScreen() {
             status: nextStatus,
           }),
         });
-        ytData = await res.json();
-        if (!res.ok || !ytData.success) {
+        const data = await res.json();
+        return { ok: res.ok, data };
+      };
+
+      try {
+        const first = await callTransitionOnce();
+        ytData = first.data;
+        if (!first.ok || !ytData.success) {
           ytError = ytData.error || 'Transition failed';
+        } else if (nextStatus === 'live' && ytData.pendingAutoStart) {
+          // Wait until YouTube actually goes LIVE before marking the App class LIVE (both go live together)
+          for (let attempt = 0; attempt < 15; attempt++) {
+            if (transitionInFlightRef.current !== key) return;
+            await new Promise((r) => setTimeout(r, 3000));
+            if (transitionInFlightRef.current !== key) return;
+            const poll = await callTransitionOnce();
+            ytData = poll.data;
+            if (poll.ok && ytData.success && !ytData.pendingAutoStart) {
+              break;
+            }
+          }
+          if (ytData.pendingAutoStart) {
+            throw new Error('YouTube stream is still starting. App will go LIVE as soon as YouTube starts.');
+          }
         }
       } catch (err: any) {
         ytError = err?.message || 'Network error';
@@ -444,7 +478,7 @@ export default function AdminGoLiveScreen() {
         throw new Error(ytError);
       }
 
-      // Always update local + cloud live_classes status; on 'completed' this auto-saves to Recorded Videos
+      // Update local + cloud live_classes status ONLY after YouTube confirms LIVE (or on complete)
       if (activeBroadcast.liveClassId) {
         await academicService.updateLiveClassStatus(
           activeBroadcast.liveClassId,
@@ -455,12 +489,7 @@ export default function AdminGoLiveScreen() {
       setActiveBroadcast((prev) => (prev ? { ...prev, state: nextStatus } : prev));
 
       if (nextStatus === 'live') {
-        Alert.alert(
-          'Live Started',
-          ytData.pendingAutoStart
-            ? 'Camera stream connected! YouTube Auto-Start is making your class LIVE.'
-            : 'Broadcast is now LIVE on YouTube!'
-        );
+        Alert.alert('Live Started', 'Broadcast is now LIVE on YouTube and Student App together!');
       } else {
         Alert.alert('Live Ended & Saved', 'Live class ended and automatically saved to Recorded Videos!');
       }
@@ -731,15 +760,6 @@ export default function AdminGoLiveScreen() {
               <Clock size={14} color={theme.textSecondary} style={{ marginLeft: 'auto' }} />
             </TouchableOpacity>
           )}
-
-          {/* Optional Thumbnail URL */}
-          <TextInput
-            style={[styles.input, { backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.text }]}
-            placeholderTextColor={theme.textMuted}
-            placeholder="Or paste Thumbnail Image URL (Optional)"
-            value={thumbnailUrl}
-            onChangeText={setThumbnailUrl}
-          />
 
           <TouchableOpacity
             style={[styles.createBtn, creating && { opacity: 0.6 }]}
