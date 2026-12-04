@@ -2251,28 +2251,9 @@ class AcademicRepository {
         console.warn('uploadPdfFile direct upload error:', e);
       }
 
-      // Reliable cloud fallback via Supabase platform_settings -> served as real HTTPS PDF by /api/storage/study-material?blob=...
+      // Store PDF directly as data URI in study_materials.file_path so it syncs to all devices via Supabase without storage bucket/RLS issues
       if (base64) {
-        try {
-          const blobId = `${Date.now()}_${cleanName}`;
-          const { error: blobErr } = await supabase
-            .from('platform_settings')
-            .upsert(
-              {
-                key: `pdf_blob_${blobId}`,
-                value: { fileName: cleanName, mimeType: 'application/pdf', base64 },
-                description: `PDF: ${cleanName}`,
-                updated_at: new Date().toISOString(),
-              },
-              { onConflict: 'key' }
-            );
-          if (!blobErr) {
-            return `https://icconline.vercel.app/api/storage/study-material?blob=${encodeURIComponent(blobId)}`;
-          }
-          console.warn('Cloud PDF blob upsert error:', blobErr.message);
-        } catch (blobEx) {
-          console.warn('Cloud PDF blob exception:', blobEx);
-        }
+        return `data:application/pdf;base64,${base64}`;
       }
     }
 

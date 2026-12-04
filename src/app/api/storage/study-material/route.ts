@@ -52,6 +52,47 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
+  const matId = req.nextUrl.searchParams.get('matId') || '';
+  if (matId) {
+    const sb = getSupabaseClient(false);
+    if (!sb) {
+      return NextResponse.json({ success: false, error: 'Supabase unavailable' }, { status: 500 });
+    }
+    try {
+      const { data, error } = await sb
+        .from('study_materials')
+        .select('title, file_path')
+        .eq('id', matId)
+        .maybeSingle();
+
+      if (error || !data?.file_path) {
+        return NextResponse.json({ success: false, error: 'PDF not found' }, { status: 404 });
+      }
+
+      const raw = String(data.file_path);
+      if (raw.startsWith('data:application/pdf;base64,')) {
+        const b64 = raw.slice('data:application/pdf;base64,'.length);
+        const buf = Buffer.from(b64, 'base64');
+        const safeName = String(data.title || 'study_material').replace(/[^a-zA-Z0-9._-]/g, '_') + '.pdf';
+        return new NextResponse(buf, {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/pdf',
+            'Content-Disposition': `inline; filename="${safeName}"`,
+            'Cache-Control': 'public, max-age=31536000, immutable',
+            'Access-Control-Allow-Origin': '*',
+          },
+        });
+      }
+      if (raw.startsWith('http://') || raw.startsWith('https://')) {
+        return NextResponse.redirect(raw);
+      }
+      return NextResponse.json({ success: false, error: 'Unsupported PDF path' }, { status: 404 });
+    } catch (e: any) {
+      return NextResponse.json({ success: false, error: e?.message || 'Failed to load PDF' }, { status: 500 });
+    }
+  }
+
   const blobId = req.nextUrl.searchParams.get('blob') || '';
   if (blobId) {
     const sb = getSupabaseClient(false);

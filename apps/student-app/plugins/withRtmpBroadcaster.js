@@ -302,19 +302,22 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
           rtmpCamera.startPreview(facing)
         }
       }
-      // Explicit audio config: 128kbps AAC, 44100 Hz, stereo, echo cancel, noise suppress
+      // Clean studio-grade mono AAC audio (avoids stereo/AEC/NS crackling on Android mics)
       val audioOk = try {
-        rtmpCamera.prepareAudio(128 * 1024, 44100, true, true, true)
+        rtmpCamera.prepareAudio(128 * 1024, 44100, false, false, false)
       } catch (_: Exception) {
-        try { rtmpCamera.prepareAudio(128 * 1024, 44100, false, false, false) } catch (_: Exception) {
+        try { rtmpCamera.prepareAudio(96 * 1024, 44100, false, false, false) } catch (_: Exception) {
           rtmpCamera.prepareAudio()
         }
       }
+      // Best video quality: 1080p30 @ 4.5Mbps (2s keyframe) -> 720p30 @ 3.5Mbps -> fallback
       val videoOk =
-        rtmpCamera.prepareVideo(1280, 720, 30, 3500 * 1024, rotation) ||
+        (try { rtmpCamera.prepareVideo(1920, 1080, 30, 4500 * 1024, 2, rotation) } catch (_: Exception) { false }) ||
+        (try { rtmpCamera.prepareVideo(1280, 720, 30, 3500 * 1024, 2, rotation) } catch (_: Exception) { false }) ||
         rtmpCamera.prepareVideo(1280, 720, 30, 2500 * 1024, rotation) ||
         rtmpCamera.prepareVideo()
       if (audioOk && videoOk) {
+        try { if (!rtmpCamera.isAutoFocusEnabled) rtmpCamera.enableAutoFocus() } catch (_: Exception) {}
         if (isMuted) rtmpCamera.disableAudio()
         if (currentZoom > 1.0f) {
           try { rtmpCamera.setZoom(currentZoom) } catch (_: Exception) {}

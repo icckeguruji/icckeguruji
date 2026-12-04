@@ -118,6 +118,12 @@ export default function SecurePdfViewerScreen() {
       return;
     }
 
+    if (rawPath.startsWith('data:application/pdf;base64,')) {
+      const apiUrl = `https://icconline.vercel.app/api/storage/study-material?matId=${encodeURIComponent(mat.id)}`;
+      setResolvedPdfUrl(apiUrl);
+      return;
+    }
+
     if (rawPath.startsWith('file://') || rawPath.startsWith('content://')) {
       try {
         const info = await FileSystem.getInfoAsync(rawPath);
