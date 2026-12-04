@@ -64,9 +64,6 @@ export default function AdminGoLiveScreen() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [visibility, setVisibility] = useState<'unlisted' | 'public' | 'private'>('unlisted');
-  const [latencyPreference, setLatencyPreference] = useState<'ultraLow' | 'low' | 'normal'>('low');
-  const [enableDvr, setEnableDvr] = useState(true);
-  const [madeForKids, setMadeForKids] = useState(false);
   const [thumbnailUrl, setThumbnailUrl] = useState('');
   const [thumbnailBase64, setThumbnailBase64] = useState<string | null>(null);
   const [thumbnailMimeType, setThumbnailMimeType] = useState<string>('image/jpeg');
@@ -362,9 +359,9 @@ export default function AdminGoLiveScreen() {
           description: richDescription,
           visibility,
           scheduledAt: targetScheduledIso,
-          enableDvr,
-          latencyPreference,
-          madeForKids,
+          enableDvr: true,
+          latencyPreference: 'low',
+          madeForKids: false,
           thumbnailBase64: thumbnailBase64 || undefined,
           thumbnailMimeType,
         }),
@@ -717,46 +714,6 @@ export default function AdminGoLiveScreen() {
                 </Text>
               </TouchableOpacity>
             ))}
-          </View>
-
-          {/* YouTube Studio Stream Settings: Latency, DVR, Audience */}
-          <Text style={[styles.sectionTitle, { color: theme.text, marginTop: 4 }]}>4. YouTube Stream Settings</Text>
-          <View style={styles.chipRow}>
-            {(
-              [
-                { key: 'ultraLow', label: 'Ultra-Low Latency' },
-                { key: 'low', label: 'Low Latency' },
-                { key: 'normal', label: 'Normal' },
-              ] as const
-            ).map((opt) => (
-              <TouchableOpacity
-                key={opt.key}
-                onPress={() => setLatencyPreference(opt.key)}
-                style={[styles.chip, latencyPreference === opt.key && styles.chipActive]}
-              >
-                <Text style={[styles.chipText, latencyPreference === opt.key && styles.chipTextActive]}>
-                  {opt.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-          <View style={styles.chipRow}>
-            <TouchableOpacity
-              onPress={() => setEnableDvr((v) => !v)}
-              style={[styles.chip, enableDvr && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, enableDvr && styles.chipTextActive]}>
-                DVR Rewind: {enableDvr ? 'ON' : 'OFF'}
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => setMadeForKids((v) => !v)}
-              style={[styles.chip, !madeForKids && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, !madeForKids && styles.chipTextActive]}>
-                {madeForKids ? 'Made for Kids' : 'Not Made for Kids'}
-              </Text>
-            </TouchableOpacity>
           </View>
 
           {/* Schedule Now vs Date & Time */}

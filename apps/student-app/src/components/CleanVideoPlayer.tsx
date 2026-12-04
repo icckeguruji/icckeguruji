@@ -370,14 +370,16 @@ export function CleanVideoPlayer({
       setInterval(function() {
         try {
           if (iccPlayer && iccPlayer.getCurrentTime && iccPlayer.getDuration) {
-            postMsg({
-              type: 'progress',
-              currentTime: iccPlayer.getCurrentTime() || 0,
-              duration: iccPlayer.getDuration() || 0
-            });
+            if (!iccPlayer.getPlayerState || iccPlayer.getPlayerState() === 1) {
+              postMsg({
+                type: 'progress',
+                currentTime: iccPlayer.getCurrentTime() || 0,
+                duration: iccPlayer.getDuration() || 0
+              });
+            }
           }
         } catch(e) {}
-      }, 600);
+      }, 1000);
     }
   </script>
 </body>
@@ -692,6 +694,7 @@ export function CleanVideoPlayer({
             allowsFullscreenVideo={false}
             setSupportMultipleWindows={false}
             mediaPlaybackRequiresUserAction={false}
+            androidLayerType="hardware"
             scrollEnabled={false}
             onMessage={handleWebViewMessage}
             onShouldStartLoadWithRequest={(req) => {

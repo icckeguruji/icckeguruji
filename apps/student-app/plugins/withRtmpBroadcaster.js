@@ -39,6 +39,7 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
   private var surfaceReady: Boolean = false
   private var hasStartedOnce: Boolean = false
   private var currentZoom: Float = 1.0f
+  private var currentVideoBitrate: Int = 2200 * 1024
   private var prevRingerMode: Int = AudioManager.RINGER_MODE_NORMAL
   private var alertsSilenced: Boolean = false
   private var lastDisplayRotation: Int = -1
@@ -302,19 +303,19 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
           rtmpCamera.startPreview(facing)
         }
       }
-      // Clean studio-grade mono AAC audio (avoids stereo/AEC/NS crackling on Android mics)
+      // Clean broadcast-grade mono AAC audio (zero stereo/AEC/NS crackling, never starves upload)
       val audioOk = try {
-        rtmpCamera.prepareAudio(128 * 1024, 44100, false, false, false)
+        rtmpCamera.prepareAudio(96 * 1024, 44100, false, false, false)
       } catch (_: Exception) {
-        try { rtmpCamera.prepareAudio(96 * 1024, 44100, false, false, false) } catch (_: Exception) {
+        try { rtmpCamera.prepareAudio(128 * 1024, 44100, false, false, false) } catch (_: Exception) {
           rtmpCamera.prepareAudio()
         }
       }
-      // Best video quality: 1080p30 @ 4.5Mbps (2s keyframe) -> 720p30 @ 3.5Mbps -> fallback
+      // Optimal lag-free 720p30 HD @ 2.2Mbps (2s keyframe) — crisp board clarity without 4G/5G stutter
+      currentVideoBitrate = 2200 * 1024
       val videoOk =
-        (try { rtmpCamera.prepareVideo(1920, 1080, 30, 4500 * 1024, 2, rotation) } catch (_: Exception) { false }) ||
-        (try { rtmpCamera.prepareVideo(1280, 720, 30, 3500 * 1024, 2, rotation) } catch (_: Exception) { false }) ||
-        rtmpCamera.prepareVideo(1280, 720, 30, 2500 * 1024, rotation) ||
+        (try { rtmpCamera.prepareVideo(1280, 720, 30, currentVideoBitrate, 2, rotation) } catch (_: Exception) { false }) ||
+        (try { rtmpCamera.prepareVideo(1280, 720, 30, 1800 * 1024, rotation) } catch (_: Exception) { false }) ||
         rtmpCamera.prepareVideo()
       if (audioOk && videoOk) {
         try { if (!rtmpCamera.isAutoFocusEnabled) rtmpCamera.enableAutoFocus() } catch (_: Exception) {}
@@ -404,7 +405,17 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
     emitStatus("failed", reason)
   }
 
-  override fun onNewBitrateRtmp(bitrate: Long) {}
+  override fun onNewBitrateRtmp(bitrate: Long) {
+    if (!rtmpCamera.isStreaming || bitrate <= 0L) return
+    try {
+      // Adaptive bitrate: smoothly scale between 900kbps and 2.5Mbps to prevent freeze/lag on variable mobile data
+      val target = (bitrate.toDouble() * 0.85).toInt().coerceIn(900 * 1024, 2500 * 1024)
+      if (kotlin.math.abs(target - currentVideoBitrate) > 300 * 1024) {
+        currentVideoBitrate = target
+        rtmpCamera.setVideoBitrateOnFly(target)
+      }
+    } catch (_: Exception) {}
+  }
 
   override fun onDisconnectRtmp() {
     emitStatus("stopped", "Disconnected from YouTube")
