@@ -44,6 +44,9 @@ export default function StudyMaterialsPage() {
     channelTitle?: string | null;
   }>({ connected: false, driveEnabled: false });
   const [migratingDrive, setMigratingDrive] = useState(false);
+  const [showScriptSetup, setShowScriptSetup] = useState(false);
+  const [driveScriptInput, setDriveScriptInput] = useState('');
+  const [savingScript, setSavingScript] = useState(false);
 
   const [formData, setFormData] = useState({
     course_id: '',
@@ -298,53 +301,135 @@ export default function StudyMaterialsPage() {
 
       <div className="p-6 space-y-6 max-w-7xl mx-auto">
         {/* Google Drive Cloud Storage Bar */}
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-          <div>
-            <p className="text-sm font-bold text-slate-800">
-              {driveStatus.driveEnabled
-                ? `Google Drive Connected (${driveStatus.email || driveStatus.channelTitle || 'Active'})`
-                : 'Connect Google Drive for Permanent PDF Storage'}
-            </p>
-            <p className="text-xs text-slate-500">
-              {driveStatus.driveEnabled
-                ? 'All uploaded PDFs are saved in your Google Drive ("ICC Study Materials") and open on every device.'
-                : 'Connect your Google account once to store all PDFs in Google Drive so they never disappear from device cache.'}
-            </p>
+        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-bold text-slate-800">
+                {driveStatus.driveEnabled
+                  ? `Google Drive Connected (${driveStatus.email || driveStatus.channelTitle || 'Active'})`
+                  : 'Connect Google Drive via Apps Script (script.new)'}
+              </p>
+              <p className="text-xs text-slate-500">
+                {driveStatus.driveEnabled
+                  ? 'All uploaded PDFs are saved in your Google Drive ("ICC Study Materials") and open on every device.'
+                  : 'Use your script.new Google Apps Script (no OAuth restrictions!) to store all PDFs permanently in Google Drive.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {driveStatus.driveEnabled ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={migratingDrive}
+                    onClick={async () => {
+                      setMigratingDrive(true);
+                      try {
+                        const r = await fetch('/api/drive/migrate-inline', { method: 'POST' });
+                        const d = await r.json();
+                        if (!r.ok || !d.success) throw new Error(d.error || 'Migration failed');
+                        loadMaterials();
+                        alert(
+                          `Google Drive Sync Complete!\n• Migrated to Drive: ${d.migrated}\n• Already in Cloud: ${d.alreadyCloudCount}\n• Phone-only (file://) needing re-upload/sync from phone: ${d.localDeviceOnlyCount}`
+                        );
+                      } catch (err: any) {
+                        alert('Sync Error: ' + (err?.message || 'Failed'));
+                      } finally {
+                        setMigratingDrive(false);
+                      }
+                    }}
+                    className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition disabled:opacity-50"
+                  >
+                    {migratingDrive ? 'Syncing to Drive...' : 'Sync Existing PDFs to Drive'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowScriptSetup((v) => !v)}
+                    className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"
+                  >
+                    Change Script URL
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowScriptSetup((v) => !v)}
+                  className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition"
+                >
+                  Connect Google Drive (script.new)
+                </button>
+              )}
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {driveStatus.driveEnabled ? (
-              <button
-                type="button"
-                disabled={migratingDrive}
-                onClick={async () => {
-                  setMigratingDrive(true);
-                  try {
-                    const r = await fetch('/api/drive/migrate-inline', { method: 'POST' });
-                    const d = await r.json();
-                    if (!r.ok || !d.success) throw new Error(d.error || 'Migration failed');
-                    loadMaterials();
-                    alert(
-                      `Google Drive Sync Complete!\n• Migrated to Drive: ${d.migrated}\n• Already in Cloud: ${d.alreadyCloudCount}\n• Phone-only (file://) needing re-upload/sync from phone: ${d.localDeviceOnlyCount}`
-                    );
-                  } catch (err: any) {
-                    alert('Sync Error: ' + (err?.message || 'Failed'));
-                  } finally {
-                    setMigratingDrive(false);
-                  }
-                }}
-                className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition disabled:opacity-50"
-              >
-                {migratingDrive ? 'Syncing to Drive...' : 'Sync Existing PDFs to Drive'}
-              </button>
-            ) : (
-              <a
-                href="/api/youtube/auth?source=web_drive"
-                className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition"
-              >
-                Connect Google Drive
-              </a>
-            )}
-          </div>
+
+          {showScriptSetup && (
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2.5 text-xs">
+              <p className="font-bold text-slate-800">
+                Step 1: Open <a href="https://script.new" target="_blank" rel="noreferrer" className="text-blue-600 underline">script.new</a> (or your existing ICC Email Script), paste this code, and Deploy → New Deployment → Web App (Execute as: Me, Who has access: Anyone):
+              </p>
+              <pre className="bg-slate-900 text-emerald-300 p-2.5 rounded-lg overflow-x-auto text-[11px] leading-relaxed select-all">{`function doPost(e) {
+  try {
+    var data = JSON.parse(e.postData.contents || '{}');
+    if (data.action === 'drive_ping') {
+      return ContentService.createTextOutput(JSON.stringify({ success: true, email: Session.getActiveUser().getEmail() || 'Apps Script Active' })).setMimeType(ContentService.MimeType.JSON);
+    }
+    if (data.action === 'drive_upload') {
+      var folderName = data.folderName || 'ICC Study Materials';
+      var folders = DriveApp.getFoldersByName(folderName);
+      var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
+      var bytes = Utilities.base64Decode(data.base64Data);
+      var blob = Utilities.newBlob(bytes, data.mimeType || 'application/pdf', data.fileName || ('icc_' + Date.now() + '.pdf'));
+      var file = folder.createFile(blob);
+      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      return ContentService.createTextOutput(JSON.stringify({ success: true, fileId: file.getId(), name: file.getName(), url: file.getUrl() })).setMimeType(ContentService.MimeType.JSON);
+    }
+    if (data.action === 'drive_get' && data.fileId) {
+      var f = DriveApp.getFileById(data.fileId);
+      var b64 = Utilities.base64Encode(f.getBlob().getBytes());
+      return ContentService.createTextOutput(JSON.stringify({ success: true, mimeType: f.getMimeType(), base64Data: b64 })).setMimeType(ContentService.MimeType.JSON);
+    }
+    MailApp.sendEmail({ to: data.to, subject: data.subject, htmlBody: data.htmlBody, name: 'IDEAL COACHING CENTRE (BADE SIR)' });
+    return ContentService.createTextOutput(JSON.stringify({ success: true })).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ success: false, error: err.toString() })).setMimeType(ContentService.MimeType.JSON);
+  }
+}`}</pre>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="url"
+                  value={driveScriptInput}
+                  onChange={(e) => setDriveScriptInput(e.target.value)}
+                  placeholder="Paste https://script.google.com/macros/s/.../exec (or leave blank to test existing Email Script)"
+                  className="flex-1 px-3 py-2 border border-slate-300 rounded-lg bg-white text-xs"
+                />
+                <button
+                  type="button"
+                  disabled={savingScript}
+                  onClick={async () => {
+                    setSavingScript(true);
+                    try {
+                      const r = await fetch('/api/drive/config', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ scriptUrl: driveScriptInput.trim() }),
+                      });
+                      const d = await r.json();
+                      if (!r.ok || !d.success) throw new Error(d.error || 'Connection failed');
+                      setDriveStatus({ connected: true, driveEnabled: true, email: d.email });
+                      setShowScriptSetup(false);
+                      alert('Google Drive Connected via Apps Script (' + d.email + ')!');
+                    } catch (err: any) {
+                      alert('Drive Error: ' + (err?.message || 'Could not verify script URL'));
+                    } finally {
+                      setSavingScript(false);
+                    }
+                  }}
+                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs disabled:opacity-50"
+                >
+                  {savingScript ? 'Verifying...' : 'Verify & Connect Drive'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Automatic PDF Assignment Feature Explanation Banner */}

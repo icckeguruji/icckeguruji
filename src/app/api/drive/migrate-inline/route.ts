@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { isAdminRequest } from '@/lib/adminAuth';
-import { getValidDriveAccessToken } from '@/lib/youtubeAuth';
-import { uploadBufferToDrive } from '@/lib/googleDrive';
+import { getDriveScriptUrl, getValidDriveAccessToken } from '@/lib/youtubeAuth';
+import { pingAppsScriptDrive, uploadBufferToDrive, uploadBufferViaAppsScript } from '@/lib/googleDrive';
 import { LIVE_SUPABASE_URL, LIVE_SUPABASE_ANON_KEY } from '@/lib/supabase';
 
 export const dynamic = 'force-dynamic';
@@ -14,7 +14,13 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const accessToken = await getValidDriveAccessToken(req);
+    let scriptUrl = await getDriveScriptUrl();
+    if (scriptUrl) {
+      const ping = await pingAppsScriptDrive(scriptUrl);
+      if (!ping.ok) scriptUrl = null;
+    }
+    const accessToken = scriptUrl ? null : await getValidDriveAccessToken(req);
+
     const db = createClient(LIVE_SUPABASE_URL, LIVE_SUPABASE_ANON_KEY, {
       auth: { persistSession: false },
       global: {
@@ -60,13 +66,12 @@ export async function POST(req: NextRequest) {
             .replace(/[^\w\s-]/g, '')
             .trim()
             .replace(/\s+/g, '_') || 'notes';
-          const uploaded = await uploadBufferToDrive({
-            accessToken,
-            buffer,
-            fileName: `${safeTitle}_${row.id.slice(0, 6)}.pdf`,
-            mimeType,
-            req,
-          });
+          const fileName = `${safeTitle}_${row.id.slice(0, 6)}.pdf`;
+
+          const uploaded = scriptUrl
+            ? await uploadBufferViaAppsScript({ scriptUrl, buffer, fileName, mimeType })
+            : await uploadBufferToDrive({ accessToken: accessToken!, buffer, fileName, mimeType, req });
+
           const { error: upErr } = await db
             .from('study_materials')
             .update({ file_path: uploaded.proxyUrl })

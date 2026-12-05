@@ -1,7 +1,65 @@
 import { NextRequest } from 'next/server';
-import { getDriveConfig, saveDriveConfig } from './youtubeAuth';
+import { getDriveConfig, getDriveScriptUrl, saveDriveConfig } from './youtubeAuth';
 
 const DRIVE_FOLDER_NAME = 'ICC Study Materials';
+
+export async function pingAppsScriptDrive(scriptUrl?: string | null): Promise<{ ok: boolean; email?: string; error?: string }> {
+  const url = scriptUrl || (await getDriveScriptUrl());
+  if (!url) return { ok: false, error: 'No Apps Script URL configured' };
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'drive_ping' }),
+      redirect: 'follow',
+      cache: 'no-store',
+    });
+    const text = await res.text();
+    const data = JSON.parse(text);
+    if (data?.success) return { ok: true, email: data.email || 'Apps Script Drive' };
+    return { ok: false, error: data?.error || 'Apps Script does not support drive_ping yet' };
+  } catch (e: any) {
+    return { ok: false, error: e?.message || 'Apps Script ping failed' };
+  }
+}
+
+export async function uploadBufferViaAppsScript(params: {
+  scriptUrl: string;
+  buffer: Buffer;
+  fileName: string;
+  mimeType: string;
+}): Promise<{ fileId: string; name: string; proxyUrl: string; webViewLink?: string }> {
+  const { scriptUrl, buffer, fileName, mimeType } = params;
+  const res = await fetch(scriptUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({
+      action: 'drive_upload',
+      folderName: DRIVE_FOLDER_NAME,
+      fileName: fileName || `icc_file_${Date.now()}.pdf`,
+      mimeType: mimeType || 'application/pdf',
+      base64Data: buffer.toString('base64'),
+    }),
+    redirect: 'follow',
+    cache: 'no-store',
+  });
+  const text = await res.text();
+  let data: any = null;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error('Apps Script returned non-JSON response. Make sure Web App is deployed as "Anyone" and updated with Drive code.');
+  }
+  if (!data?.success || !data?.fileId) {
+    throw new Error(data?.error || 'Apps Script Drive upload failed');
+  }
+  return {
+    fileId: data.fileId,
+    name: data.name || fileName,
+    proxyUrl: `https://icconline.vercel.app/api/drive/file/${data.fileId}`,
+    webViewLink: data.url || `https://drive.google.com/file/d/${data.fileId}/view`,
+  };
+}
 
 export async function checkDriveAccess(accessToken: string): Promise<{ ok: boolean; email?: string }> {
   try {

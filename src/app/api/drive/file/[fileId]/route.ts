@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getValidDriveAccessToken } from '@/lib/youtubeAuth';
+import { getDriveScriptUrl, getValidDriveAccessToken } from '@/lib/youtubeAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,27 +30,55 @@ export async function GET(
     }
 
     if (!driveRes || !driveRes.ok) {
-      driveRes = await fetch(`https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`, {
+      const publicRes = await fetch(`https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`, {
         redirect: 'follow',
         cache: 'no-store',
       });
+      const ct = publicRes.headers.get('content-type') || '';
+      if (publicRes.ok && publicRes.body && !ct.includes('text/html')) {
+        driveRes = publicRes;
+      }
     }
 
-    if (!driveRes.ok || !driveRes.body) {
-      return NextResponse.json({ error: 'File could not be fetched from Google Drive' }, { status: 404 });
+    if (driveRes && driveRes.ok && driveRes.body) {
+      const contentType = driveRes.headers.get('content-type') || 'application/pdf';
+      const contentLength = driveRes.headers.get('content-length');
+      const headers: Record<string, string> = {
+        'Content-Type': contentType.includes('octet-stream') ? 'application/pdf' : contentType,
+        'Content-Disposition': 'inline',
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        'Access-Control-Allow-Origin': '*',
+      };
+      if (contentLength) headers['Content-Length'] = contentLength;
+      return new NextResponse(driveRes.body, { status: 200, headers });
     }
 
-    const contentType = driveRes.headers.get('content-type') || 'application/pdf';
-    const contentLength = driveRes.headers.get('content-length');
-    const headers: Record<string, string> = {
-      'Content-Type': contentType.includes('octet-stream') ? 'application/pdf' : contentType,
-      'Content-Disposition': 'inline',
-      'Cache-Control': 'public, max-age=31536000, immutable',
-      'Access-Control-Allow-Origin': '*',
-    };
-    if (contentLength) headers['Content-Length'] = contentLength;
+    // Fallback: fetch via Apps Script (script.new) drive_get
+    const scriptUrl = await getDriveScriptUrl();
+    if (scriptUrl) {
+      const sRes = await fetch(scriptUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'drive_get', fileId }),
+        redirect: 'follow',
+        cache: 'no-store',
+      });
+      const sData = await sRes.json().catch(() => null);
+      if (sData?.success && sData?.base64Data) {
+        const buf = Buffer.from(sData.base64Data, 'base64');
+        return new NextResponse(new Uint8Array(buf), {
+          status: 200,
+          headers: {
+            'Content-Type': sData.mimeType || 'application/pdf',
+            'Content-Disposition': 'inline',
+            'Cache-Control': 'public, max-age=31536000, immutable',
+            'Access-Control-Allow-Origin': '*',
+          },
+        });
+      }
+    }
 
-    return new NextResponse(driveRes.body, { status: 200, headers });
+    return NextResponse.json({ error: 'File could not be fetched from Google Drive' }, { status: 404 });
   } catch (err: any) {
     return NextResponse.json({ error: err?.message || 'Drive proxy error' }, { status: 500 });
   }

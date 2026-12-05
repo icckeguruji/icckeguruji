@@ -17,6 +17,7 @@ export const YT_COOKIE_NAME = 'icc-yt-oauth';
 export const DRIVE_COOKIE_NAME = 'icc-drive-oauth';
 const YT_NOTIF_FALLBACK_ID = '00000000-0000-0000-0000-000000007974';
 const DRIVE_NOTIF_FALLBACK_ID = '00000000-0000-0000-0000-000000007975';
+const DRIVE_SCRIPT_FALLBACK_ID = '00000000-0000-0000-0000-000000007976';
 
 export function getGoogleOAuthCredentials() {
   const clientId = (process.env.GOOGLE_CLIENT_ID || process.env.YOUTUBE_CLIENT_ID || '').trim();
@@ -327,4 +328,52 @@ export async function getValidDriveAccessToken(req?: NextRequest): Promise<strin
     req
   );
   return data.access_token;
+}
+
+export async function getDriveScriptUrl(): Promise<string | null> {
+  if (isSupabaseConfigured) {
+    try {
+      const anonClient = getAnonSupabaseClient();
+      const { data } = await anonClient
+        .from('notifications')
+        .select('message')
+        .eq('id', DRIVE_SCRIPT_FALLBACK_ID)
+        .maybeSingle();
+      if (data?.message) {
+        const parsed = JSON.parse(data.message);
+        if (parsed?.scriptUrl && typeof parsed.scriptUrl === 'string') {
+          return parsed.scriptUrl.trim();
+        }
+      }
+    } catch {}
+  }
+  const envUrl =
+    process.env.GOOGLE_APPS_SCRIPT_DRIVE_URL ||
+    process.env.GOOGLE_APPS_SCRIPT_EMAIL_URL ||
+    process.env.APPS_SCRIPT_EMAIL_URL ||
+    '';
+  return envUrl.trim() || null;
+}
+
+export async function saveDriveScriptUrl(scriptUrl: string): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
+  try {
+    const anonClient = getAnonSupabaseClient();
+    const { error } = await anonClient.from('notifications').upsert(
+      {
+        id: DRIVE_SCRIPT_FALLBACK_ID,
+        user_id: null,
+        title: '__drive_script_url__',
+        message: JSON.stringify({ scriptUrl: scriptUrl.trim(), updated_at: new Date().toISOString() }),
+        type: '__drive_script__',
+        target_board: '__SYSTEM__',
+        target_class: '__SYSTEM__',
+        is_read: true,
+      },
+      { onConflict: 'id' }
+    );
+    return !error;
+  } catch {
+    return false;
+  }
 }

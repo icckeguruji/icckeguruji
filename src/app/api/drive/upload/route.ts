@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isAdminRequest } from '@/lib/adminAuth';
-import { getValidDriveAccessToken } from '@/lib/youtubeAuth';
-import { uploadBufferToDrive } from '@/lib/googleDrive';
+import { getDriveScriptUrl, getValidDriveAccessToken } from '@/lib/youtubeAuth';
+import { uploadBufferToDrive, uploadBufferViaAppsScript } from '@/lib/googleDrive';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +12,6 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const accessToken = await getValidDriveAccessToken(req);
     const contentType = req.headers.get('content-type') || '';
 
     let fileBuffer: Buffer | null = null;
@@ -49,6 +48,31 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: 'Uploaded file is empty.' }, { status: 400 });
     }
 
+    // 1. Primary: Try Google Apps Script (script.new) Drive
+    const scriptUrl = await getDriveScriptUrl();
+    if (scriptUrl) {
+      try {
+        const uploaded = await uploadBufferViaAppsScript({
+          scriptUrl,
+          buffer: fileBuffer,
+          fileName,
+          mimeType,
+        });
+        return NextResponse.json({
+          success: true,
+          via: 'apps_script',
+          fileId: uploaded.fileId,
+          name: uploaded.name,
+          url: uploaded.proxyUrl,
+          driveViewUrl: uploaded.webViewLink,
+        });
+      } catch (scriptErr: any) {
+        console.warn('Apps Script Drive upload notice:', scriptErr?.message);
+      }
+    }
+
+    // 2. Fallback: Google OAuth Drive
+    const accessToken = await getValidDriveAccessToken(req);
     const uploaded = await uploadBufferToDrive({
       accessToken,
       buffer: fileBuffer,
@@ -59,6 +83,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
+      via: 'oauth',
       fileId: uploaded.fileId,
       name: uploaded.name,
       url: uploaded.proxyUrl,
@@ -66,14 +91,11 @@ export async function POST(req: NextRequest) {
     });
   } catch (err: any) {
     const msg = err?.message || 'Google Drive upload failed';
-    const needsReconnect = msg.toLowerCase().includes('insufficient') || msg.toLowerCase().includes('scope') || msg.toLowerCase().includes('permission');
     return NextResponse.json(
       {
         success: false,
-        needsReconnect,
-        error: needsReconnect
-          ? 'Google Drive permission not granted yet. Please reconnect Google Account once.'
-          : msg,
+        needsReconnect: true,
+        error: msg,
       },
       { status: 400 }
     );
