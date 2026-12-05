@@ -369,16 +369,31 @@ export default function StudentCoursesScreen() {
         }
       }
 
-      if (pickedUri && pickedUri.startsWith('file://')) {
+      if (pickedUri && (pickedUri.startsWith('file://') || pickedUri.startsWith('data:'))) {
         try {
-          const b64 = await FileSystem.readAsStringAsync(pickedUri, {
-            encoding: FileSystem.EncodingType.Base64,
-          });
+          const b64 = pickedUri.startsWith('data:')
+            ? pickedUri
+            : await FileSystem.readAsStringAsync(pickedUri, {
+                encoding: FileSystem.EncodingType.Base64,
+              });
           if (b64) {
-            pickedUri = `data:image/jpeg;base64,${b64}`;
+            const upRes = await fetch('https://icconline.vercel.app/api/drive/upload', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-icc-admin-email': 'icckeguruji@gmail.com',
+              },
+              body: JSON.stringify({
+                fileName: `course_thumb_${Date.now()}.jpg`,
+                mimeType: 'image/jpeg',
+                base64Data: b64,
+              }),
+            });
+            const upData = await upRes.json().catch(() => null);
+            pickedUri = upRes.ok && upData?.success && upData?.url ? upData.url : b64.startsWith('data:') ? b64 : `data:image/jpeg;base64,${b64}`;
           }
         } catch (fsErr) {
-          console.warn('Could not encode picked image to base64:', fsErr);
+          console.warn('Could not upload picked image to Drive:', fsErr);
         }
       }
 
