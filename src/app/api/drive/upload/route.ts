@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isAdminRequest } from '@/lib/adminAuth';
-import { getValidYouTubeAccessToken } from '@/lib/youtubeAuth';
+import { getValidDriveAccessToken } from '@/lib/youtubeAuth';
 import { uploadBufferToDrive } from '@/lib/googleDrive';
 
 export const dynamic = 'force-dynamic';
@@ -12,7 +12,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const accessToken = await getValidYouTubeAccessToken(req);
+    const accessToken = await getValidDriveAccessToken(req);
     const contentType = req.headers.get('content-type') || '';
 
     let fileBuffer: Buffer | null = null;

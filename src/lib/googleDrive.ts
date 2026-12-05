@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { getYouTubeConfig, saveYouTubeConfig } from './youtubeAuth';
+import { getDriveConfig, saveDriveConfig } from './youtubeAuth';
 
 const DRIVE_FOLDER_NAME = 'ICC Study Materials';
 
@@ -18,7 +18,7 @@ export async function checkDriveAccess(accessToken: string): Promise<{ ok: boole
 }
 
 export async function ensureIccDriveFolder(accessToken: string, req?: NextRequest): Promise<string> {
-  const cfg = await getYouTubeConfig(req);
+  const cfg = await getDriveConfig(req);
   if (cfg?.drive_folder_id) {
     // Verify folder still exists and isn't trashed
     try {
@@ -45,7 +45,7 @@ export async function ensureIccDriveFolder(accessToken: string, req?: NextReques
     const sData = await searchRes.json();
     const existingId = sData?.files?.[0]?.id;
     if (existingId) {
-      if (cfg) await saveYouTubeConfig({ ...cfg, drive_folder_id: existingId }, req).catch(() => {});
+      if (cfg) await saveDriveConfig({ ...cfg, drive_folder_id: existingId }, req).catch(() => {});
       return existingId;
     }
   }
@@ -66,7 +66,7 @@ export async function ensureIccDriveFolder(accessToken: string, req?: NextReques
   if (!createRes.ok || !created?.id) {
     throw new Error(created?.error?.message || 'Failed to create ICC Study Materials folder in Google Drive.');
   }
-  if (cfg) await saveYouTubeConfig({ ...cfg, drive_folder_id: created.id }, req).catch(() => {});
+  if (cfg) await saveDriveConfig({ ...cfg, drive_folder_id: created.id }, req).catch(() => {});
   return created.id;
 }
 

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { isAdminRequest } from '@/lib/adminAuth';
-import { getValidYouTubeAccessToken } from '@/lib/youtubeAuth';
+import { getValidDriveAccessToken } from '@/lib/youtubeAuth';
 import { uploadBufferToDrive } from '@/lib/googleDrive';
 import { LIVE_SUPABASE_URL, LIVE_SUPABASE_ANON_KEY } from '@/lib/supabase';
 
@@ -14,7 +14,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const accessToken = await getValidYouTubeAccessToken(req);
+    const accessToken = await getValidDriveAccessToken(req);
     const db = createClient(LIVE_SUPABASE_URL, LIVE_SUPABASE_ANON_KEY, {
       auth: { persistSession: false },
       global: {

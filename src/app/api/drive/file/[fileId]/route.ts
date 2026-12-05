@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getValidYouTubeAccessToken } from '@/lib/youtubeAuth';
+import { getValidDriveAccessToken } from '@/lib/youtubeAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +15,7 @@ export async function GET(
   try {
     let accessToken: string | null = null;
     try {
-      accessToken = await getValidYouTubeAccessToken(req);
+      accessToken = await getValidDriveAccessToken(req);
     } catch {}
 
     let driveRes: Response | null = null;

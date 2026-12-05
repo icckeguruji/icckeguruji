@@ -14,7 +14,9 @@ export interface YouTubeOAuthConfig {
 }
 
 export const YT_COOKIE_NAME = 'icc-yt-oauth';
+export const DRIVE_COOKIE_NAME = 'icc-drive-oauth';
 const YT_NOTIF_FALLBACK_ID = '00000000-0000-0000-0000-000000007974';
+const DRIVE_NOTIF_FALLBACK_ID = '00000000-0000-0000-0000-000000007975';
 
 export function getGoogleOAuthCredentials() {
   const clientId = (process.env.GOOGLE_CLIENT_ID || process.env.YOUTUBE_CLIENT_ID || '').trim();
@@ -216,5 +218,113 @@ export async function getValidYouTubeAccessToken(req?: NextRequest): Promise<str
     req
   );
 
+  return data.access_token;
+}
+
+export async function getDriveConfig(req?: NextRequest): Promise<YouTubeOAuthConfig | null> {
+  if (isSupabaseConfigured) {
+    const anonClient = getAnonSupabaseClient();
+    try {
+      const { data } = await anonClient
+        .from('platform_settings')
+        .select('value')
+        .eq('key', 'drive_oauth_config')
+        .maybeSingle();
+      if (data?.value && typeof data.value === 'object' && (data.value as any).access_token) {
+        return data.value as YouTubeOAuthConfig;
+      }
+    } catch {}
+    try {
+      const { data } = await anonClient
+        .from('notifications')
+        .select('message')
+        .eq('id', DRIVE_NOTIF_FALLBACK_ID)
+        .maybeSingle();
+      if (data?.message) {
+        const parsed = JSON.parse(data.message);
+        if (parsed?.access_token) return parsed as YouTubeOAuthConfig;
+      }
+    } catch {}
+  }
+  if (req) {
+    const rawCookie = req.cookies.get(DRIVE_COOKIE_NAME)?.value;
+    if (rawCookie) {
+      try {
+        const parsed = JSON.parse(Buffer.from(rawCookie, 'base64').toString('utf8'));
+        if (parsed?.access_token) return parsed as YouTubeOAuthConfig;
+      } catch {}
+    }
+  }
+  return null;
+}
+
+export async function saveDriveConfig(cfg: YouTubeOAuthConfig, req?: NextRequest): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
+  const payload = { ...cfg, updated_at: new Date().toISOString() };
+  try {
+    const client = getWriteSupabaseClient(req);
+    const { error } = await client.from('platform_settings').upsert(
+      { key: 'drive_oauth_config', value: payload, updated_at: payload.updated_at },
+      { onConflict: 'key' }
+    );
+    if (!error) return true;
+  } catch {}
+  try {
+    const anonClient = getAnonSupabaseClient();
+    const { error } = await anonClient.from('notifications').upsert(
+      {
+        id: DRIVE_NOTIF_FALLBACK_ID,
+        user_id: null,
+        title: '__drive_oauth_config__',
+        message: JSON.stringify(payload),
+        type: '__drive_oauth__',
+        target_board: '__SYSTEM__',
+        target_class: '__SYSTEM__',
+        is_read: true,
+      },
+      { onConflict: 'id' }
+    );
+    if (!error) return true;
+  } catch {}
+  return false;
+}
+
+export async function getValidDriveAccessToken(req?: NextRequest): Promise<string> {
+  const cfg = await getDriveConfig(req);
+  if (!cfg?.access_token) {
+    throw new Error('Google Drive is not connected. Please connect Google Drive first.');
+  }
+  if (cfg.expires_at && Date.now() < cfg.expires_at - 60_000) {
+    return cfg.access_token;
+  }
+  if (!cfg.refresh_token) {
+    throw new Error('Google Drive session expired. Please reconnect Google Drive.');
+  }
+  const { clientId, clientSecret } = getGoogleOAuthCredentials();
+  if (!clientId || !clientSecret) {
+    throw new Error('Google OAuth credentials are missing on the server.');
+  }
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: cfg.refresh_token,
+      grant_type: 'refresh_token',
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.access_token) {
+    throw new Error(data.error_description || 'Failed to refresh Google Drive access token.');
+  }
+  await saveDriveConfig(
+    {
+      ...cfg,
+      access_token: data.access_token,
+      expires_at: Date.now() + (Number(data.expires_in) || 3600) * 1000,
+    },
+    req
+  );
   return data.access_token;
 }
