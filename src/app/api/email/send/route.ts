@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getDriveScriptUrl } from '@/lib/youtubeAuth';
 
 /**
  * IDEAL COACHING CENTRE — GOOGLE APPS SCRIPT / SCRIPT.NEW EMAIL ENGINE
@@ -39,6 +40,7 @@ export async function POST(req: NextRequest) {
     }
 
     const scriptUrl =
+      (await getDriveScriptUrl()) ||
       process.env.GOOGLE_APPS_SCRIPT_EMAIL_URL ||
       process.env.APPS_SCRIPT_EMAIL_URL ||
       process.env.APPS_SCRIPT_URL ||
