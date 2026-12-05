@@ -8,6 +8,8 @@ export interface YouTubeOAuthConfig {
   expires_at: number;
   channel_id?: string;
   channel_title?: string;
+  scope?: string;
+  drive_folder_id?: string;
   updated_at?: string;
 }
 

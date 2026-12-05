@@ -37,6 +37,13 @@ export default function StudyMaterialsPage() {
   const [previewItem, setPreviewItem] = useState<StudyMaterial | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [fileSizeBytes, setFileSizeBytes] = useState<number>(2150000);
+  const [driveStatus, setDriveStatus] = useState<{
+    connected: boolean;
+    driveEnabled: boolean;
+    email?: string | null;
+    channelTitle?: string | null;
+  }>({ connected: false, driveEnabled: false });
+  const [migratingDrive, setMigratingDrive] = useState(false);
 
   const [formData, setFormData] = useState({
     course_id: '',
@@ -99,6 +106,10 @@ export default function StudyMaterialsPage() {
 
   useEffect(() => {
     loadMaterials();
+    fetch('/api/drive/status', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((d) => setDriveStatus(d))
+      .catch(() => {});
     AdminApi.getCourses().then((cList) => {
       setCourses(cList || []);
       if (cList && cList.length > 0) {
@@ -143,22 +154,50 @@ export default function StudyMaterialsPage() {
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      let resolvedFilePath = formData.file_url.trim() || `bseb/notes/${formData.file_name}`;
+      let resolvedFilePath = formData.file_url.trim();
 
-      // Try uploading physical PDF to Supabase Storage if a local file was selected
-      if (selectedFile && isSupabaseConfigured) {
+      if (selectedFile) {
+        let uploaded = false;
+        // 1. Primary: Upload directly to connected Google Drive (15 GB free, permanent across all devices)
         try {
-          const safePath = `${formData.course_id || 'general'}/${Date.now()}_${selectedFile.name.replace(/\s+/g, '_')}`;
-          const { error: upErr } = await supabase.storage
-            .from('study-materials')
-            .upload(safePath, selectedFile, { contentType: 'application/pdf', upsert: true });
-          if (!upErr) {
-            const { data: pubUrl } = supabase.storage.from('study-materials').getPublicUrl(safePath);
-            if (pubUrl?.publicUrl) {
-              resolvedFilePath = pubUrl.publicUrl;
-            }
+          const fd = new FormData();
+          fd.append('file', selectedFile);
+          fd.append('fileName', selectedFile.name);
+          fd.append('mimeType', selectedFile.type || 'application/pdf');
+          const dRes = await fetch('/api/drive/upload', { method: 'POST', body: fd });
+          const dData = await dRes.json();
+          if (dRes.ok && dData.success && dData.url) {
+            resolvedFilePath = dData.url;
+            uploaded = true;
           }
         } catch {}
+
+        // 2. Fallback: Supabase Storage if bucket exists
+        if (!uploaded && isSupabaseConfigured) {
+          try {
+            const safePath = `${formData.course_id || 'general'}/${Date.now()}_${selectedFile.name.replace(/\s+/g, '_')}`;
+            const { error: upErr } = await supabase.storage
+              .from('study-materials')
+              .upload(safePath, selectedFile, { contentType: 'application/pdf', upsert: true });
+            if (!upErr) {
+              const { data: pubUrl } = supabase.storage.from('study-materials').getPublicUrl(safePath);
+              if (pubUrl?.publicUrl) {
+                resolvedFilePath = pubUrl.publicUrl;
+                uploaded = true;
+              }
+            }
+          } catch {}
+        }
+
+        if (!uploaded) {
+          alert('Please connect Google Drive first (click "Connect Google Drive" above) so PDFs are stored permanently for all devices.');
+          return;
+        }
+      }
+
+      if (!resolvedFilePath) {
+        alert('Please select a PDF file or enter a valid PDF URL.');
+        return;
       }
 
       const created = await AdminApi.uploadStudyMaterial({
@@ -258,6 +297,56 @@ export default function StudyMaterialsPage() {
       />
 
       <div className="p-6 space-y-6 max-w-7xl mx-auto">
+        {/* Google Drive Cloud Storage Bar */}
+        <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+          <div>
+            <p className="text-sm font-bold text-slate-800">
+              {driveStatus.driveEnabled
+                ? `Google Drive Connected (${driveStatus.email || driveStatus.channelTitle || 'Active'})`
+                : 'Connect Google Drive for Permanent PDF Storage'}
+            </p>
+            <p className="text-xs text-slate-500">
+              {driveStatus.driveEnabled
+                ? 'All uploaded PDFs are saved in your Google Drive ("ICC Study Materials") and open on every device.'
+                : 'Connect your Google account once to store all PDFs in Google Drive so they never disappear from device cache.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {driveStatus.driveEnabled ? (
+              <button
+                type="button"
+                disabled={migratingDrive}
+                onClick={async () => {
+                  setMigratingDrive(true);
+                  try {
+                    const r = await fetch('/api/drive/migrate-inline', { method: 'POST' });
+                    const d = await r.json();
+                    if (!r.ok || !d.success) throw new Error(d.error || 'Migration failed');
+                    loadMaterials();
+                    alert(
+                      `Google Drive Sync Complete!\n• Migrated to Drive: ${d.migrated}\n• Already in Cloud: ${d.alreadyCloudCount}\n• Phone-only (file://) needing re-upload/sync from phone: ${d.localDeviceOnlyCount}`
+                    );
+                  } catch (err: any) {
+                    alert('Sync Error: ' + (err?.message || 'Failed'));
+                  } finally {
+                    setMigratingDrive(false);
+                  }
+                }}
+                className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition disabled:opacity-50"
+              >
+                {migratingDrive ? 'Syncing to Drive...' : 'Sync Existing PDFs to Drive'}
+              </button>
+            ) : (
+              <a
+                href="/api/youtube/auth?source=web_drive"
+                className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition"
+              >
+                Connect Google Drive
+              </a>
+            )}
+          </div>
+        </div>
+
         {/* Automatic PDF Assignment Feature Explanation Banner */}
         <div className="bg-blue-50 border border-blue-200 p-4 rounded-xl flex items-start space-x-3 text-xs">
           <ShieldCheck className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />

@@ -59,25 +59,32 @@ export async function GET(req: NextRequest) {
       expires_at: Date.now() + (Number(tokenData.expires_in) || 3600) * 1000,
       channel_id: channelId,
       channel_title: channelTitle,
+      scope: tokenData.scope || '',
     };
 
     await saveYouTubeConfig(configPayload, req);
 
     const cookieValue = Buffer.from(JSON.stringify(configPayload), 'utf8').toString('base64');
-    const appDeepLink = `idealcoaching://admin/go-live?yt_token=${encodeURIComponent(cookieValue)}`;
+    const appTarget = state === 'app_notes' ? '(tabs)/notes' : 'admin/go-live';
+    const appDeepLink = `idealcoaching://${appTarget}?yt_token=${encodeURIComponent(cookieValue)}`;
+    const isAppState = state === 'app' || state === 'app_notes';
+    const webRedirect =
+      state === 'web_drive'
+        ? 'https://icconline.vercel.app/admin/study-materials?drive_connected=1'
+        : 'https://icconline.vercel.app/admin/live-classes?yt_connected=1';
 
     const res =
-      state === 'app'
+      isAppState
         ? new NextResponse(
             `<html><body style="font-family:sans-serif;text-align:center;padding:40px;">
-              <h2>YouTube Channel Connected!</h2>
-              <p><strong>${channelTitle}</strong> is now connected to IDEAL COACHING CENTRE.</p>
+              <h2>Google Account Connected!</h2>
+              <p><strong>${channelTitle}</strong> (YouTube + Google Drive) is now connected to IDEAL COACHING CENTRE.</p>
               <p style="margin:24px 0;"><a href="${appDeepLink}" style="background:#dc2626;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:bold;">Return to ICC App</a></p>
               <script>setTimeout(function(){ window.location.href = ${JSON.stringify(appDeepLink)}; }, 400);</script>
             </body></html>`,
             { status: 200, headers: { 'Content-Type': 'text/html' } }
           )
-        : NextResponse.redirect('https://icconline.vercel.app/admin/live-classes?yt_connected=1');
+        : NextResponse.redirect(webRedirect);
 
     res.cookies.set(YT_COOKIE_NAME, cookieValue, {
       httpOnly: true,

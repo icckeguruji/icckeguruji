@@ -6,7 +6,8 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   const source = req.nextUrl.searchParams.get('source') || 'web';
-  if (source !== 'app' && !isAdminRequest(req)) {
+  const isAppSource = source === 'app' || source === 'app_notes';
+  if (!isAppSource && !isAdminRequest(req)) {
     return NextResponse.redirect(new URL('/login?error=admin_session_expired', req.url));
   }
 
@@ -26,7 +27,10 @@ export async function GET(req: NextRequest) {
   authUrl.searchParams.set('client_id', clientId);
   authUrl.searchParams.set('redirect_uri', redirectUri);
   authUrl.searchParams.set('response_type', 'code');
-  authUrl.searchParams.set('scope', 'https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl');
+  authUrl.searchParams.set(
+    'scope',
+    'https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl https://www.googleapis.com/auth/drive.file'
+  );
   authUrl.searchParams.set('access_type', 'offline');
   authUrl.searchParams.set('prompt', 'consent');
   authUrl.searchParams.set('state', source);

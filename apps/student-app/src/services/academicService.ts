@@ -349,8 +349,8 @@ class AcademicRepository {
   private subjects: AcademicSubject[] = [];
   public chapters: AcademicChapter[] = [];
   public lectures: RecordedLecture[] = [];
-  private liveClasses: LiveClass[] = [];
-  private materials: StudyMaterial[] = [];
+  public liveClasses: LiveClass[] = [];
+  public materials: StudyMaterial[] = [];
   private payments: any[] = [];
   private students: UserProfile[] = [];
   private teachers: Teacher[] = [...defaultTeachersList];
@@ -2236,6 +2236,29 @@ class AcademicRepository {
         base64 = await FileSystem.readAsStringAsync(persistentUri, {
           encoding: FileSystem.EncodingType.Base64,
         });
+
+        // 1. Primary: Upload directly to connected Google Drive (15 GB free, permanent across all devices)
+        try {
+          const dRes = await fetch('https://icconline.vercel.app/api/drive/upload', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-icc-admin-email': 'icckeguruji@gmail.com',
+            },
+            body: JSON.stringify({
+              fileName: cleanName,
+              mimeType: 'application/pdf',
+              base64Data: base64,
+            }),
+          });
+          const dData = await dRes.json();
+          if (dRes.ok && dData?.success && dData?.url) {
+            return dData.url;
+          }
+        } catch (driveErr) {
+          console.warn('Google Drive upload fallback to Supabase:', driveErr);
+        }
+
         const bytes = base64ToUint8Array(base64);
         const { error: upErr } = await supabase.storage
           .from('study-materials')

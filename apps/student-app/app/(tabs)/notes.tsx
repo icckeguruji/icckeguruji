@@ -45,7 +45,12 @@ import { OfflineStorageService, OfflineItem } from '../../src/services/offlineSt
 import { useAppTheme } from '../../src/hooks/useAppTheme';
 import { StudyMaterial, MaterialType } from '@icc/shared-types';
 import { useAuthStore } from '../../src/store/useAuthStore';
+import { supabase } from '../../src/lib/supabase';
 import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system';
+import * as Linking from 'expo-linking';
+
+const API_BASE = 'https://icconline.vercel.app';
 
 const CLASSES_LIST = [
   'Class 10',
@@ -318,6 +323,10 @@ export default function StudentNotesScreen() {
       Alert.alert('Required', 'Please enter Document Title');
       return;
     }
+    if (!pickedFile?.uri) {
+      Alert.alert('Required', 'Please select a PDF file first.');
+      return;
+    }
 
     if (!pickedFile?.uri) {
       Alert.alert('Required', 'Please select a PDF file first.');
@@ -360,9 +369,83 @@ export default function StudentNotesScreen() {
         is_free: true,
       });
       loadLocalMaterials();
-      Alert.alert('Success', 'PDF Study Material saved to cloud database and linked to curriculum!');
+      Alert.alert('Success', 'PDF uploaded to Google Drive & synced to all student devices!');
     } catch (err: any) {
-      Alert.alert('Database Error', err?.message || 'Failed to save study material to database. Please check your connection and try again.');
+      Alert.alert('Upload Error', err?.message || 'Failed to upload PDF to Google Drive. Please check your connection and try again.');
+    }
+  };
+
+  const handleSyncPdfsToDrive = async () => {
+    try {
+      setIsSyncing(true);
+      // 1. Migrate all inline base64 PDFs in Supabase to Google Drive
+      const migRes = await fetch(`${API_BASE}/api/drive/migrate-inline`, {
+        method: 'POST',
+        headers: { 'x-icc-admin-email': 'icckeguruji@gmail.com' },
+      });
+      const migData = await migRes.json();
+      if (!migRes.ok || !migData.success) {
+        Alert.alert(
+          'Connect Google Drive',
+          migData?.error || 'Connect Google Drive first to sync PDFs.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Connect Google Drive',
+              onPress: () => Linking.openURL(`${API_BASE}/api/youtube/auth?source=app_notes`),
+            },
+          ]
+        );
+        return;
+      }
+
+      // 2. Upload any file:// PDFs that still exist on this phone's storage to Google Drive
+      let phoneSynced = 0;
+      let phoneMissing = 0;
+      for (const mat of materials) {
+        const fp = mat.file_path || '';
+        if (!fp.startsWith('file://')) continue;
+        try {
+          const info = await FileSystem.getInfoAsync(fp);
+          if (!info.exists) {
+            phoneMissing++;
+            continue;
+          }
+          const b64 = await FileSystem.readAsStringAsync(fp, {
+            encoding: FileSystem.EncodingType.Base64,
+          });
+          const upRes = await fetch(`${API_BASE}/api/drive/upload`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-icc-admin-email': 'icckeguruji@gmail.com',
+            },
+            body: JSON.stringify({
+              fileName: `${(mat.title || 'notes').replace(/[^\w\s-]/g, '').trim() || 'notes'}.pdf`,
+              mimeType: 'application/pdf',
+              base64Data: b64,
+            }),
+          });
+          const upData = await upRes.json();
+          if (upRes.ok && upData.success && upData.url) {
+            await supabase.from('study_materials').update({ file_path: upData.url }).eq('id', mat.id);
+            phoneSynced++;
+          }
+        } catch {
+          phoneMissing++;
+        }
+      }
+
+      await academicService.syncFromCloud();
+      await loadLocalMaterials();
+      Alert.alert(
+        'Google Drive Sync Complete',
+        `• Cloud Base64 PDFs moved to Drive: ${migData.migrated}\n• Local Phone PDFs recovered to Drive: ${phoneSynced}\n• Missing from this phone cache (re-upload once): ${phoneMissing}`
+      );
+    } catch (e: any) {
+      Alert.alert('Sync Error', e?.message || 'Could not sync PDFs to Google Drive.');
+    } finally {
+      setIsSyncing(false);
     }
   };
 
@@ -479,14 +562,25 @@ export default function StudentNotesScreen() {
             <ShieldCheck size={14} color="#B45309" />
             <Text style={styles.adminBadgeText}>Director PDF Library</Text>
           </View>
-          <TouchableOpacity
-            style={styles.uploadBtn}
-            onPress={() => setIsUploadModalOpen(true)}
-            activeOpacity={0.8}
-          >
-            <Plus size={15} color="#FFFFFF" />
-            <Text style={styles.uploadBtnText}>+ Upload PDF Notes</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            {materials.some((m) => (m.file_path || '').startsWith('file://') || (m.file_path || '').startsWith('data:')) && (
+              <TouchableOpacity
+                style={[styles.uploadBtn, { backgroundColor: '#059669' }]}
+                onPress={handleSyncPdfsToDrive}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.uploadBtnText}>Sync to Drive</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              style={styles.uploadBtn}
+              onPress={() => setIsUploadModalOpen(true)}
+              activeOpacity={0.8}
+            >
+              <Plus size={15} color="#FFFFFF" />
+              <Text style={styles.uploadBtnText}>+ Upload PDF</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       )}
 
