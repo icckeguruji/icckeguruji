@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDriveScriptUrl } from '@/lib/youtubeAuth';
+import { getDriveScriptConfig } from '@/lib/youtubeAuth';
 
 /**
  * IDEAL COACHING CENTRE — GOOGLE APPS SCRIPT / SCRIPT.NEW EMAIL ENGINE
@@ -39,12 +39,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const driveScriptCfg = await getDriveScriptConfig();
     const scriptUrl =
-      (await getDriveScriptUrl()) ||
+      driveScriptCfg.scriptUrl ||
       process.env.GOOGLE_APPS_SCRIPT_EMAIL_URL ||
       process.env.APPS_SCRIPT_EMAIL_URL ||
       process.env.APPS_SCRIPT_URL ||
       process.env.NEXT_PUBLIC_APPS_SCRIPT_URL;
+    const webhookSecret = driveScriptCfg.webhookSecret;
 
     const escHtml = (s: string) =>
       String(s || '')
@@ -84,6 +86,7 @@ export async function POST(req: NextRequest) {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
+            secret: webhookSecret,
             to,
             subject: subject || 'IDEAL COACHING CENTRE Notification',
             htmlBody: brandedHtml,

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getDriveScriptUrl, getValidDriveAccessToken } from '@/lib/youtubeAuth';
+import { getDriveScriptConfig, getValidDriveAccessToken } from '@/lib/youtubeAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,12 +54,12 @@ export async function GET(
     }
 
     // Fallback: fetch via Apps Script (script.new) drive_get
-    const scriptUrl = await getDriveScriptUrl();
+    const { scriptUrl, webhookSecret } = await getDriveScriptConfig();
     if (scriptUrl) {
       const sRes = await fetch(scriptUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'drive_get', fileId }),
+        body: JSON.stringify({ action: 'drive_get', secret: webhookSecret, fileId }),
         redirect: 'follow',
         cache: 'no-store',
       });

@@ -366,9 +366,13 @@ export default function StudyMaterialsPage() {
               <p className="font-bold text-slate-800">
                 Step 1: Open <a href="https://script.new" target="_blank" rel="noreferrer" className="text-blue-600 underline">script.new</a> (or your existing ICC Email Script), paste this code, and Deploy → New Deployment → Web App (Execute as: Me, Who has access: Anyone):
               </p>
-              <pre className="bg-slate-900 text-emerald-300 p-2.5 rounded-lg overflow-x-auto text-[11px] leading-relaxed select-all">{`function doPost(e) {
+              <pre className="bg-slate-900 text-emerald-300 p-2.5 rounded-lg overflow-x-auto text-[11px] leading-relaxed select-all">{`var WEBHOOK_SECRET = 'icc_drive_mail_sec_2026_9f4a8c2e';
+function doPost(e) {
   try {
     var data = JSON.parse(e.postData.contents || '{}');
+    if (data.secret !== WEBHOOK_SECRET) {
+      return ContentService.createTextOutput(JSON.stringify({ success: false, error: 'Unauthorized: Invalid webhook secret' })).setMimeType(ContentService.MimeType.JSON);
+    }
     if (data.action === 'drive_ping') {
       return ContentService.createTextOutput(JSON.stringify({ success: true, email: Session.getActiveUser().getEmail() || 'Apps Script Active' })).setMimeType(ContentService.MimeType.JSON);
     }
@@ -377,7 +381,7 @@ export default function StudyMaterialsPage() {
       var folders = DriveApp.getFoldersByName(folderName);
       var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
       var bytes = Utilities.base64Decode(data.base64Data);
-      var blob = Utilities.newBlob(bytes, data.mimeType || 'application/pdf', data.fileName || ('icc_' + Date.now() + '.pdf'));
+      var blob = Utilities.newBlob(bytes, data.mimeType || 'application/octet-stream', data.fileName || ('icc_' + Date.now()));
       var file = folder.createFile(blob);
       file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
       return ContentService.createTextOutput(JSON.stringify({ success: true, fileId: file.getId(), name: file.getName(), url: file.getUrl() })).setMimeType(ContentService.MimeType.JSON);
@@ -387,8 +391,11 @@ export default function StudyMaterialsPage() {
       var b64 = Utilities.base64Encode(f.getBlob().getBytes());
       return ContentService.createTextOutput(JSON.stringify({ success: true, mimeType: f.getMimeType(), base64Data: b64 })).setMimeType(ContentService.MimeType.JSON);
     }
-    MailApp.sendEmail({ to: data.to, subject: data.subject, htmlBody: data.htmlBody, name: 'IDEAL COACHING CENTRE (BADE SIR)' });
-    return ContentService.createTextOutput(JSON.stringify({ success: true })).setMimeType(ContentService.MimeType.JSON);
+    if (data.to) {
+      MailApp.sendEmail({ to: data.to, subject: data.subject || 'IDEAL COACHING CENTRE', htmlBody: data.htmlBody || data.body || '', name: 'IDEAL COACHING CENTRE (BADE SIR)' });
+      return ContentService.createTextOutput(JSON.stringify({ success: true })).setMimeType(ContentService.MimeType.JSON);
+    }
+    return ContentService.createTextOutput(JSON.stringify({ success: false, error: 'Invalid action' })).setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
     return ContentService.createTextOutput(JSON.stringify({ success: false, error: err.toString() })).setMimeType(ContentService.MimeType.JSON);
   }

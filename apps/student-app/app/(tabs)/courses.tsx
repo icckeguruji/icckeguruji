@@ -390,7 +390,12 @@ export default function StudentCoursesScreen() {
               }),
             });
             const upData = await upRes.json().catch(() => null);
-            pickedUri = upRes.ok && upData?.success && upData?.url ? upData.url : b64.startsWith('data:') ? b64 : `data:image/jpeg;base64,${b64}`;
+            if (upRes.ok && upData?.success && upData?.url) {
+              pickedUri = upData.url;
+            } else {
+              Alert.alert('Upload Failed', upData?.error || 'Could not upload thumbnail to Google Drive.');
+              pickedUri = null;
+            }
           }
         } catch (fsErr) {
           console.warn('Could not upload picked image to Drive:', fsErr);

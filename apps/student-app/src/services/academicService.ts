@@ -2274,10 +2274,8 @@ class AcademicRepository {
         console.warn('uploadPdfFile direct upload error:', e);
       }
 
-      // Store PDF directly as data URI in study_materials.file_path so it syncs to all devices via Supabase without storage bucket/RLS issues
-      if (base64) {
-        return `data:application/pdf;base64,${base64}`;
-      }
+      // Never store binary PDF data inside Supabase Postgres
+      throw new Error('Google Drive upload failed. Please check internet connection and try again.');
     }
 
     return persistentUri;

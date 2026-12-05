@@ -330,7 +330,10 @@ export async function getValidDriveAccessToken(req?: NextRequest): Promise<strin
   return data.access_token;
 }
 
-export async function getDriveScriptUrl(): Promise<string | null> {
+const DEFAULT_APPS_SCRIPT_SECRET =
+  (process.env.APPS_SCRIPT_WEBHOOK_SECRET || 'icc_drive_mail_sec_2026_9f4a8c2e').trim();
+
+export async function getDriveScriptConfig(): Promise<{ scriptUrl: string | null; webhookSecret: string }> {
   if (isSupabaseConfigured) {
     try {
       const anonClient = getAnonSupabaseClient();
@@ -342,7 +345,10 @@ export async function getDriveScriptUrl(): Promise<string | null> {
       if (data?.message) {
         const parsed = JSON.parse(data.message);
         if (parsed?.scriptUrl && typeof parsed.scriptUrl === 'string') {
-          return parsed.scriptUrl.trim();
+          return {
+            scriptUrl: parsed.scriptUrl.trim(),
+            webhookSecret: (parsed.webhookSecret || DEFAULT_APPS_SCRIPT_SECRET).trim(),
+          };
         }
       }
     } catch {}
@@ -352,10 +358,18 @@ export async function getDriveScriptUrl(): Promise<string | null> {
     process.env.GOOGLE_APPS_SCRIPT_EMAIL_URL ||
     process.env.APPS_SCRIPT_EMAIL_URL ||
     '';
-  return envUrl.trim() || null;
+  return {
+    scriptUrl: envUrl.trim() || null,
+    webhookSecret: DEFAULT_APPS_SCRIPT_SECRET,
+  };
 }
 
-export async function saveDriveScriptUrl(scriptUrl: string): Promise<boolean> {
+export async function getDriveScriptUrl(): Promise<string | null> {
+  const cfg = await getDriveScriptConfig();
+  return cfg.scriptUrl;
+}
+
+export async function saveDriveScriptUrl(scriptUrl: string, webhookSecret?: string): Promise<boolean> {
   if (!isSupabaseConfigured) return false;
   try {
     const anonClient = getAnonSupabaseClient();
@@ -364,7 +378,11 @@ export async function saveDriveScriptUrl(scriptUrl: string): Promise<boolean> {
         id: DRIVE_SCRIPT_FALLBACK_ID,
         user_id: null,
         title: '__drive_script_url__',
-        message: JSON.stringify({ scriptUrl: scriptUrl.trim(), updated_at: new Date().toISOString() }),
+        message: JSON.stringify({
+          scriptUrl: scriptUrl.trim(),
+          webhookSecret: (webhookSecret || DEFAULT_APPS_SCRIPT_SECRET).trim(),
+          updated_at: new Date().toISOString(),
+        }),
         type: '__drive_script__',
         target_board: '__SYSTEM__',
         target_class: '__SYSTEM__',

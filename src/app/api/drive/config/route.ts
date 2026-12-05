@@ -14,6 +14,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const rawUrl = String(body?.scriptUrl || '').trim();
+    const rawSecret = String(body?.webhookSecret || '').trim();
     const targetUrl = rawUrl || (await getDriveScriptUrl()) || '';
     if (!targetUrl || !targetUrl.startsWith('https://script.google.com/')) {
       return NextResponse.json(
@@ -22,7 +23,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const ping = await pingAppsScriptDrive(targetUrl);
+    const ping = await pingAppsScriptDrive(targetUrl, rawSecret || undefined);
     if (!ping.ok) {
       return NextResponse.json(
         {
@@ -35,7 +36,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const saved = await saveDriveScriptUrl(targetUrl);
+    const saved = await saveDriveScriptUrl(targetUrl, rawSecret || undefined);
     if (!saved) {
       return NextResponse.json({ success: false, error: 'Failed to save Apps Script URL to database.' }, { status: 500 });
     }

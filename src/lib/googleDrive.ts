@@ -1,16 +1,21 @@
 import { NextRequest } from 'next/server';
-import { getDriveConfig, getDriveScriptUrl, saveDriveConfig } from './youtubeAuth';
+import { getDriveConfig, getDriveScriptConfig, saveDriveConfig } from './youtubeAuth';
 
 const DRIVE_FOLDER_NAME = 'ICC Study Materials';
 
-export async function pingAppsScriptDrive(scriptUrl?: string | null): Promise<{ ok: boolean; email?: string; error?: string }> {
-  const url = scriptUrl || (await getDriveScriptUrl());
+export async function pingAppsScriptDrive(
+  scriptUrl?: string | null,
+  webhookSecret?: string | null
+): Promise<{ ok: boolean; email?: string; error?: string }> {
+  const cfg = await getDriveScriptConfig();
+  const url = scriptUrl || cfg.scriptUrl;
+  const secret = (webhookSecret || cfg.webhookSecret).trim();
   if (!url) return { ok: false, error: 'No Apps Script URL configured' };
   try {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'drive_ping' }),
+      body: JSON.stringify({ action: 'drive_ping', secret }),
       redirect: 'follow',
       cache: 'no-store',
     });
@@ -25,16 +30,20 @@ export async function pingAppsScriptDrive(scriptUrl?: string | null): Promise<{ 
 
 export async function uploadBufferViaAppsScript(params: {
   scriptUrl: string;
+  webhookSecret?: string;
   buffer: Buffer;
   fileName: string;
   mimeType: string;
 }): Promise<{ fileId: string; name: string; proxyUrl: string; webViewLink?: string }> {
   const { scriptUrl, buffer, fileName, mimeType } = params;
+  const cfg = await getDriveScriptConfig();
+  const secret = (params.webhookSecret || cfg.webhookSecret).trim();
   const res = await fetch(scriptUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({
       action: 'drive_upload',
+      secret,
       folderName: DRIVE_FOLDER_NAME,
       fileName: fileName || `icc_file_${Date.now()}.pdf`,
       mimeType: mimeType || 'application/pdf',
