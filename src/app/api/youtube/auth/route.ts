@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
       : 'https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl'
   );
   authUrl.searchParams.set('access_type', 'offline');
-  authUrl.searchParams.set('prompt', 'consent');
+  authUrl.searchParams.set('prompt', 'select_account consent');
   authUrl.searchParams.set('state', source);
 
   return NextResponse.redirect(authUrl.toString());
