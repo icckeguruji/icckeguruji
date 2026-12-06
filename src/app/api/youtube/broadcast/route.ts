@@ -359,8 +359,16 @@ export async function POST(req: NextRequest) {
     );
     const broadcast = await bRes.json();
     if (!bRes.ok || !broadcast?.id) {
+      const rawErr = broadcast?.error?.message || 'Failed to create YouTube Live Broadcast';
+      const isStreamBlocked =
+        rawErr.toLowerCase().includes('blocked') || rawErr.toLowerCase().includes('not enabled for live');
       return NextResponse.json(
-        { success: false, error: broadcast?.error?.message || 'Failed to create YouTube Live Broadcast' },
+        {
+          success: false,
+          error: isStreamBlocked
+            ? `${rawErr} — Please tap "Reconnect" to select your "ICC KE GURU JI" channel, or enable Live Streaming in YouTube Studio.`
+            : rawErr,
+        },
         { status: 400 }
       );
     }
