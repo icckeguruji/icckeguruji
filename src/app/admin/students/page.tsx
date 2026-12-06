@@ -4,7 +4,8 @@ import React, { useEffect, useState } from 'react';
 import { AdminHeader } from '@/components/AdminHeader';
 import { useLanguage } from '@/components/LanguageContext';
 import { AdminApi } from '@/lib/api';
-import { UserProfile, BoardCode } from '@icc/shared-types';
+import { supabase } from '@/lib/supabase';
+import { UserProfile, BoardCode, Course } from '@icc/shared-types';
 import {
   Search,
   Filter,
@@ -28,6 +29,8 @@ import {
 export default function StudentsPage() {
   const { lang, t } = useLanguage();
   const [students, setStudents] = useState<UserProfile[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [assignCourseId, setAssignCourseId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBoard, setSelectedBoard] = useState<string>('');
   const [loading, setLoading] = useState(true);
@@ -82,6 +85,10 @@ export default function StudentsPage() {
     loadStudents();
   }, [searchQuery, selectedBoard]);
 
+  useEffect(() => {
+    AdminApi.getCourses().then((c) => setCourses(c || [])).catch(() => {});
+  }, []);
+
   const handleToggleStatus = async (student: UserProfile) => {
     const nextStatus = !student.is_active;
     try {
@@ -103,8 +110,25 @@ export default function StudentsPage() {
         preferred_language: 'en',
         is_active: true,
       });
+      if (assignCourseId && created?.id) {
+        await supabase.from('enrollments').upsert(
+          {
+            user_id: created.id,
+            course_id: assignCourseId,
+            status: 'approved',
+            enrolled_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id,course_id' }
+        );
+      }
+      const loginEmail =
+        formData.email && formData.email.includes('@') && formData.email !== 'student@example.com'
+          ? formData.email
+          : `${formData.username}@iccstudent.local`;
+      const defaultPwd = `Icc@${(formData.mobile_number || '123456').slice(-6)}`;
       setStudents((prev) => [created, ...prev]);
       setIsAddModalOpen(false);
+      setAssignCourseId('');
       setFormData({
         full_name: '',
         username: '',
@@ -116,7 +140,9 @@ export default function StudentsPage() {
         guardian_name: '',
         guardian_phone: '',
       });
-      alert('Student account successfully created and saved in cloud database!');
+      alert(
+        `Student account created!\n• Login Email: ${loginEmail}\n• Mobile OTP: ${created.mobile_number}\n• Default Password: ${defaultPwd}${assignCourseId ? '\n• Course unlocked immediately!' : ''}`
+      );
     } catch (err: any) {
       alert(err.message || 'Database Error: Failed to create student account.');
     }
@@ -145,13 +171,29 @@ export default function StudentsPage() {
       const updated = await AdminApi.updateStudent(editingStudent.id, {
         ...editFormData,
       });
+      if (assignCourseId && editingStudent.id) {
+        await supabase.from('enrollments').upsert(
+          {
+            user_id: editingStudent.id,
+            course_id: assignCourseId,
+            status: 'approved',
+            enrolled_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id,course_id' }
+        );
+      }
 
       if (updated) {
         setStudents((prev) => prev.map((s) => (s.id === editingStudent.id ? updated : s)));
       }
       setIsEditModalOpen(false);
       setEditingStudent(null);
-      alert('Student profile successfully updated in cloud database!');
+      setAssignCourseId('');
+      alert(
+        assignCourseId
+          ? 'Student profile updated & course unlocked immediately!'
+          : 'Student profile successfully updated in cloud database!'
+      );
     } catch (err: any) {
       alert(err.message || 'Database Error: Failed to update student.');
     }
@@ -419,6 +461,22 @@ export default function StudentsPage() {
                 </div>
 
                 <div>
+                  <label className="block font-semibold text-slate-700 mb-1">{t('कोर्स असाइन करें (वैकल्पिक)', 'Assign Course Immediately (Optional)')}</label>
+                  <select
+                    value={assignCourseId}
+                    onChange={(e) => setAssignCourseId(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white"
+                  >
+                    <option value="">{t('-- अभी कोई कोर्स नहीं --', '-- None (Assign Later) --')}</option>
+                    {courses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.title} ({c.class_name || 'All'})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
                   <label className="block font-semibold text-slate-700 mb-1">{t('विद्यालय / कॉलेज', 'School / College')}</label>
                   <input
                     type="text"
@@ -533,6 +591,22 @@ export default function StudentsPage() {
                     onChange={(e) => setEditFormData({ ...editFormData, district: e.target.value })}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
                   />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">{t('कोर्स असाइन करें (वैकल्पिक)', 'Assign Course Immediately (Optional)')}</label>
+                  <select
+                    value={assignCourseId}
+                    onChange={(e) => setAssignCourseId(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white"
+                  >
+                    <option value="">{t('-- अभी कोई कोर्स नहीं --', '-- None (Assign Later) --')}</option>
+                    {courses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.title} ({c.class_name || 'All'})
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div>

@@ -2512,20 +2512,44 @@ class AcademicRepository {
     );
   }
 
-  async addStudent(data: Partial<UserProfile>): Promise<UserProfile[]> {
+  async addStudent(data: Partial<UserProfile> & { assign_course_id?: string }): Promise<UserProfile[]> {
     await this.ensureLoaded();
-    const studentId = data.id && isValidUUID(data.id) ? data.id : generateUUID();
+    let studentId = data.id && isValidUUID(data.id) ? data.id : generateUUID();
     const cleanPhone = (data.mobile_number || '').replace(/\D/g, '').slice(-10) || '9999999999';
     const cleanUser =
       (data.username || '').trim().toLowerCase() ||
       `student_${cleanPhone.slice(-6)}`;
+    const resolvedEmail = (data.email || `${cleanUser}@icconline.in`).trim();
+
+    if (isSupabaseConfigured && (!data.id || !isValidUUID(data.id))) {
+      try {
+        const signRes = await fetch(`${LIVE_SUPABASE_URL}/auth/v1/signup`, {
+          method: 'POST',
+          headers: {
+            apikey: LIVE_SUPABASE_ANON_KEY,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            email: resolvedEmail,
+            password: `Icc@${cleanPhone.slice(-6)}`,
+            data: { full_name: (data.full_name || 'New Student').trim(), username: cleanUser },
+          }),
+        });
+        const signJson = await signRes.json().catch(() => null);
+        if (signJson?.user?.id && isValidUUID(signJson.user.id)) {
+          studentId = signJson.user.id;
+        } else if (signJson?.id && isValidUUID(signJson.id)) {
+          studentId = signJson.id;
+        }
+      } catch {}
+    }
 
     const newStudent: UserProfile = {
       id: studentId,
       username: cleanUser,
       full_name: (data.full_name || 'New Student').trim(),
       mobile_number: cleanPhone,
-      email: (data.email || `${cleanUser}@icconline.in`).trim(),
+      email: resolvedEmail,
       board_code: (data.board_code as any) || 'BSEB',
       district: (data.district || 'Godda').trim(),
       school_name: (data.school_name || 'IDEAL COACHING CENTRE').trim(),
@@ -2549,6 +2573,20 @@ class AcademicRepository {
           body: JSON.stringify(newStudent),
         });
       } catch {}
+
+      if (data.assign_course_id && isValidUUID(data.assign_course_id)) {
+        try {
+          await supabase.from('enrollments').upsert(
+            {
+              user_id: studentId,
+              course_id: data.assign_course_id,
+              status: 'approved',
+              enrolled_at: new Date().toISOString(),
+            },
+            { onConflict: 'user_id,course_id' }
+          );
+        } catch {}
+      }
     }
 
     this.deletedIds.delete(studentId);

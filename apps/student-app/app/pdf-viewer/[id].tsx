@@ -15,6 +15,7 @@ import { WebView } from 'react-native-webview';
 import * as FileSystem from 'expo-file-system';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as ScreenCapture from 'expo-screen-capture';
+import * as ScreenOrientation from 'expo-screen-orientation';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuthStore } from '../../src/store/useAuthStore';
 import { StudyMaterial } from '@icc/shared-types';
@@ -26,6 +27,7 @@ import {
   Shield,
   ExternalLink,
   RefreshCw,
+  RotateCw,
   Moon,
   Sun,
   FileText,
@@ -86,6 +88,25 @@ export default function SecurePdfViewerScreen() {
   const [webLoading, setWebLoading] = useState(true);
   const [webError, setWebError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [isLandscape, setIsLandscape] = useState(false);
+
+  const toggleOrientation = async () => {
+    try {
+      if (isLandscape) {
+        await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+        setIsLandscape(false);
+      } else {
+        await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
+        setIsLandscape(true);
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    return () => {
+      ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+    };
+  }, []);
   const [readerDarkMode, setReaderDarkMode] = useState(theme.isDark);
 
   useEffect(() => {
@@ -398,6 +419,18 @@ export default function SecurePdfViewerScreen() {
                 <RefreshCw size={16} color={isDark ? '#FFFFFF' : '#0F172A'} />
               </TouchableOpacity>
             )}
+
+            <TouchableOpacity
+              style={[
+                styles.navIconBtn,
+                { backgroundColor: isLandscape ? '#2563EB' : isDark ? '#18181B' : '#F1F5F9' },
+              ]}
+              onPress={toggleOrientation}
+              activeOpacity={0.7}
+              accessibilityLabel="Toggle Landscape or Portrait"
+            >
+              <RotateCw size={16} color={isLandscape ? '#FFFFFF' : isDark ? '#FFFFFF' : '#0F172A'} />
+            </TouchableOpacity>
 
             <TouchableOpacity
               style={[styles.navIconBtn, { backgroundColor: isDark ? '#18181B' : '#F1F5F9' }]}

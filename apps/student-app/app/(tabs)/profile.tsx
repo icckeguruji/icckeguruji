@@ -133,7 +133,9 @@ export default function StudentProfileScreen() {
     email: '',
     district: '',
     school_name: '',
+    assign_course_id: '',
   });
+  const [adminCoursesList, setAdminCoursesList] = useState<any[]>([]);
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isStudentModalOpen, setIsStudentModalOpen] = useState(false);
@@ -311,7 +313,9 @@ export default function StudentProfileScreen() {
       email: '',
       district: 'Godda',
       school_name: '',
+      assign_course_id: '',
     });
+    academicService.getCourses().then((c) => setAdminCoursesList(c || [])).catch(() => {});
     setIsEditStudentModalOpen(true);
   };
 
@@ -324,7 +328,9 @@ export default function StudentProfileScreen() {
       email: student.email,
       district: student.district || 'Godda',
       school_name: student.school_name || '',
+      assign_course_id: '',
     });
+    academicService.getCourses().then((c) => setAdminCoursesList(c || [])).catch(() => {});
     setIsEditStudentModalOpen(true);
   };
 
@@ -350,15 +356,34 @@ export default function StudentProfileScreen() {
             email: editStudentForm.email.trim(),
             district: editStudentForm.district.trim(),
             school_name: editStudentForm.school_name.trim(),
+            assign_course_id: editStudentForm.assign_course_id || undefined,
           });
+      if (editingStudent && editStudentForm.assign_course_id) {
+        await supabase.from('enrollments').upsert(
+          {
+            user_id: editingStudent.id,
+            course_id: editStudentForm.assign_course_id,
+            status: 'approved',
+            enrolled_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id,course_id' }
+        );
+      }
+      const cleanPhone = (editStudentForm.mobile_number || '').replace(/\D/g, '').slice(-10) || '9999999999';
+      const cleanUser =
+        (editStudentForm.username || '').trim().toLowerCase() || `student_${cleanPhone.slice(-6)}`;
+      const loginEmail = (editStudentForm.email || `${cleanUser}@icconline.in`).trim();
+      const defaultPwd = `Icc@${cleanPhone.slice(-6)}`;
       setStudents(updatedList);
       setIsEditStudentModalOpen(false);
       setEditingStudent(null);
       Alert.alert(
         'Success',
         editingStudent
-          ? 'Student profile updated in cloud database!'
-          : 'New student added to cloud database!'
+          ? editStudentForm.assign_course_id
+            ? 'Student updated & course unlocked immediately!'
+            : 'Student profile updated in cloud database!'
+          : `Student added!\n• Login Email: ${loginEmail}\n• Mobile OTP: ${cleanPhone}\n• Default Password: ${defaultPwd}${editStudentForm.assign_course_id ? '\n• Course unlocked!' : ''}`
       );
     } catch (e: any) {
       Alert.alert('Database Error', e?.message || 'Failed to save student');
@@ -2004,6 +2029,48 @@ export default function StudentProfileScreen() {
                   onChangeText={(t) => setEditStudentForm({ ...editStudentForm, school_name: t })}
                 />
               </View>
+
+              {adminCoursesList.length > 0 && (
+                <View>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text, marginBottom: 6 }}>
+                    Assign Course Immediately (Optional)
+                  </Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                    <TouchableOpacity
+                      onPress={() => setEditStudentForm({ ...editStudentForm, assign_course_id: '' })}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 7,
+                        borderRadius: 999,
+                        backgroundColor: !editStudentForm.assign_course_id ? '#2563EB' : isDark ? '#18181B' : '#F1F5F9',
+                      }}
+                    >
+                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: !editStudentForm.assign_course_id ? '#FFFFFF' : theme.textSecondary }}>
+                        None
+                      </Text>
+                    </TouchableOpacity>
+                    {adminCoursesList.map((c) => {
+                      const active = editStudentForm.assign_course_id === c.id;
+                      return (
+                        <TouchableOpacity
+                          key={c.id}
+                          onPress={() => setEditStudentForm({ ...editStudentForm, assign_course_id: c.id })}
+                          style={{
+                            paddingHorizontal: 12,
+                            paddingVertical: 7,
+                            borderRadius: 999,
+                            backgroundColor: active ? '#2563EB' : isDark ? '#18181B' : '#F1F5F9',
+                          }}
+                        >
+                          <Text style={{ fontSize: 11.5, fontWeight: '700', color: active ? '#FFFFFF' : theme.textSecondary }}>
+                            {c.title}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              )}
             </ScrollView>
 
             <View style={[styles.modalFooter, { backgroundColor: isDark ? '#000000' : '#F8FAFC', borderTopColor: isDark ? '#27272A' : '#E2E8F0', flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }]}>
