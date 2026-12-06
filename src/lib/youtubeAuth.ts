@@ -207,6 +207,10 @@ export async function getValidYouTubeAccessToken(req?: NextRequest): Promise<str
   });
   const data = await res.json();
   if (!res.ok || !data.access_token) {
+    if (data?.error === 'invalid_grant' || String(data?.error_description || '').toLowerCase().includes('expired or revoked')) {
+      await clearYouTubeConfig(req).catch(() => {});
+      throw new Error('YouTube session expired or revoked by Google. Please reconnect your YouTube channel.');
+    }
     throw new Error(data.error_description || 'Failed to refresh YouTube access token.');
   }
 

@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getGoogleOAuthCredentials, getYouTubeConfig, getYouTubeConfigFromDb, saveYouTubeConfig } from '@/lib/youtubeAuth';
+import {
+  getGoogleOAuthCredentials,
+  getValidYouTubeAccessToken,
+  getYouTubeConfig,
+  getYouTubeConfigFromDb,
+  saveYouTubeConfig,
+} from '@/lib/youtubeAuth';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
@@ -17,12 +23,25 @@ export async function GET(req: NextRequest) {
       dbSynced = await saveYouTubeConfig(reqCfg, req);
     }
   }
+
+  let connected = Boolean(cfg?.access_token);
+  let needsReconnect = false;
+  if (connected && cfg?.expires_at && Date.now() >= cfg.expires_at - 60_000) {
+    try {
+      await getValidYouTubeAccessToken(req);
+    } catch {
+      connected = false;
+      needsReconnect = true;
+    }
+  }
+
   return NextResponse.json(
     {
       configured: isConfigured,
-      connected: Boolean(cfg?.access_token),
-      channelId: cfg?.channel_id || null,
-      channelTitle: cfg?.channel_title || null,
+      connected,
+      needsReconnect,
+      channelId: connected ? cfg?.channel_id || null : null,
+      channelTitle: connected ? cfg?.channel_title || null : null,
       dbSynced,
     },
     { headers: { 'Cache-Control': 'no-store' } }

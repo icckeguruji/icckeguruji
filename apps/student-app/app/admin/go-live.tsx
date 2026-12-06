@@ -415,7 +415,19 @@ export default function AdminGoLiveScreen() {
         );
       }
     } catch (e: any) {
-      Alert.alert('YouTube Live Error', e?.message || 'Could not create YouTube broadcast.');
+      const msg = e?.message || 'Could not create YouTube broadcast.';
+      if (msg.toLowerCase().includes('expired') || msg.toLowerCase().includes('revoked') || msg.toLowerCase().includes('not connected')) {
+        fetchYtStatus();
+        Alert.alert('YouTube Reconnect Required', msg, [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Reconnect YouTube',
+            onPress: () => Linking.openURL(`${API_BASE}/api/youtube/auth?source=app`),
+          },
+        ]);
+      } else {
+        Alert.alert('YouTube Live Error', msg);
+      }
     } finally {
       setCreating(false);
     }
@@ -558,7 +570,15 @@ export default function AdminGoLiveScreen() {
               </View>
             </View>
             {ytStatus.connected ? (
-              <CheckCircle2 size={20} color="#16A34A" />
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <CheckCircle2 size={20} color="#16A34A" />
+                <TouchableOpacity
+                  onPress={() => Linking.openURL(`${API_BASE}/api/youtube/auth?source=app`)}
+                  style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: '#F1F5F9' }}
+                >
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>Reconnect</Text>
+                </TouchableOpacity>
+              </View>
             ) : (
               <TouchableOpacity
                 style={styles.connectBtn}
