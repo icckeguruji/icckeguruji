@@ -45,6 +45,7 @@ export default function StudentsPage() {
     username: '',
     mobile_number: '',
     email: '',
+    password: '',
     board_code: 'BSEB' as BoardCode,
     district: 'Godda',
     school_name: '',
@@ -86,7 +87,14 @@ export default function StudentsPage() {
   }, [searchQuery, selectedBoard]);
 
   useEffect(() => {
-    AdminApi.getCourses().then((c) => setCourses(c || [])).catch(() => {});
+    AdminApi.getCourses()
+      .then((c) => {
+        setCourses(c || []);
+        if (c && c.length > 0) {
+          setAssignCourseId((prev) => prev || c[0].id);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const handleToggleStatus = async (student: UserProfile) => {
@@ -104,6 +112,10 @@ export default function StudentsPage() {
 
   const handleCreateStudent = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!assignCourseId) {
+      alert('Please select a Course to assign to the student.');
+      return;
+    }
     try {
       const created = await AdminApi.createStudent({
         ...formData,
@@ -125,7 +137,7 @@ export default function StudentsPage() {
         formData.email && formData.email.includes('@') && formData.email !== 'student@example.com'
           ? formData.email
           : `${formData.username}@iccstudent.local`;
-      const defaultPwd = `Icc@${(formData.mobile_number || '123456').slice(-6)}`;
+      const defaultPwd = (formData.password || '').trim() || `Icc@${(formData.mobile_number || '123456').slice(-6)}`;
       setStudents((prev) => [created, ...prev]);
       setIsAddModalOpen(false);
       setAssignCourseId('');
@@ -134,6 +146,7 @@ export default function StudentsPage() {
         username: '',
         mobile_number: '',
         email: '',
+        password: '',
         board_code: 'BSEB',
         district: 'Godda',
         school_name: '',
@@ -141,7 +154,7 @@ export default function StudentsPage() {
         guardian_phone: '',
       });
       alert(
-        `Student account created!\n• Login Email: ${loginEmail}\n• Mobile OTP: ${created.mobile_number}\n• Default Password: ${defaultPwd}${assignCourseId ? '\n• Course unlocked immediately!' : ''}`
+        `Student account created & notified via Email + WhatsApp!\n• Login Email: ${loginEmail}\n• Password: ${defaultPwd}${assignCourseId ? '\n• Course unlocked immediately!' : ''}`
       );
     } catch (err: any) {
       alert(err.message || 'Database Error: Failed to create student account.');
@@ -450,6 +463,17 @@ export default function StudentsPage() {
                 </div>
 
                 <div>
+                  <label className="block font-semibold text-slate-700 mb-1">{t('लॉगिन पासवर्ड (खाली छोड़ने पर ऑटो बनेगा)', 'Login Password (optional, auto-generated if blank)')}</label>
+                  <input
+                    type="text"
+                    value={formData.password}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    placeholder="e.g. Student@123 (min 6 chars)"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
                   <label className="block font-semibold text-slate-700 mb-1">{t('ज़िला / स्थान', 'District / Location')}</label>
                   <input
                     type="text"
@@ -461,13 +485,14 @@ export default function StudentsPage() {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">{t('कोर्स असाइन करें (वैकल्पिक)', 'Assign Course Immediately (Optional)')}</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{t('कोर्स असाइन करें *', 'Assign Course Immediately *')}</label>
                   <select
+                    required
                     value={assignCourseId}
                     onChange={(e) => setAssignCourseId(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white"
                   >
-                    <option value="">{t('-- अभी कोई कोर्स नहीं --', '-- None (Assign Later) --')}</option>
+                    <option value="">{t('-- कोर्स चुनें (अनिवार्य) --', '-- Select Course (Required) --')}</option>
                     {courses.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.title} ({c.class_name || 'All'})
@@ -584,6 +609,17 @@ export default function StudentsPage() {
                 </div>
 
                 <div>
+                  <label className="block font-semibold text-slate-700 mb-1">{t('लॉगिन पासवर्ड (खाली छोड़ने पर ऑटो बनेगा)', 'Login Password (optional, auto-generated if blank)')}</label>
+                  <input
+                    type="text"
+                    value={formData.password}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    placeholder="e.g. Student@123 (min 6 chars)"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
                   <label className="block font-semibold text-slate-700 mb-1">{t('ज़िला / स्थान', 'District / Location')}</label>
                   <input
                     type="text"
@@ -594,13 +630,14 @@ export default function StudentsPage() {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">{t('कोर्स असाइन करें (वैकल्पिक)', 'Assign Course Immediately (Optional)')}</label>
+                  <label className="block font-semibold text-slate-700 mb-1">{t('कोर्स असाइन करें *', 'Assign Course Immediately *')}</label>
                   <select
+                    required
                     value={assignCourseId}
                     onChange={(e) => setAssignCourseId(e.target.value)}
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none bg-white"
                   >
-                    <option value="">{t('-- अभी कोई कोर्स नहीं --', '-- None (Assign Later) --')}</option>
+                    <option value="">{t('-- कोर्स चुनें (अनिवार्य) --', '-- Select Course (Required) --')}</option>
                     {courses.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.title} ({c.class_name || 'All'})

@@ -412,7 +412,7 @@ export default function DirectorLoginPage() {
                 <span>Reset Password via Email OTP</span>
               </h3>
               <p className="text-[11px] text-slate-400 leading-relaxed">
-                A 6-digit verification OTP will be sent to <span className="text-slate-200 font-mono">icckeguruji@gmail.com</span> or registered mobile <span className="text-slate-200 font-mono">9771350910</span>.
+                A 6-digit verification OTP will be sent to your registered email (<span className="text-slate-200 font-mono">icckeguruji@gmail.com</span>).
               </p>
             </div>
 

@@ -67,7 +67,7 @@ export default function ForgotPasswordScreen() {
             return;
           }
         }
-        setErrorMsg(data.error || 'Failed to send 6-digit OTP. Please check your email/mobile.');
+        setErrorMsg(data.error || 'Failed to send 6-digit OTP. Please check your registered email.');
         setLoading(false);
         return;
       }

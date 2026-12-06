@@ -131,6 +131,7 @@ export default function StudentProfileScreen() {
     username: '',
     mobile_number: '',
     email: '',
+    password: '',
     district: '',
     school_name: '',
     assign_course_id: '',
@@ -313,9 +314,21 @@ export default function StudentProfileScreen() {
       email: '',
       district: 'Godda',
       school_name: '',
+      password: '',
       assign_course_id: '',
     });
-    academicService.getCourses().then((c) => setAdminCoursesList(c || [])).catch(() => {});
+    academicService
+      .getCourses()
+      .then((c) => {
+        setAdminCoursesList(c || []);
+        if (c && c.length > 0) {
+          setEditStudentForm((prev) => ({
+            ...prev,
+            assign_course_id: prev.assign_course_id || c[0].id,
+          }));
+        }
+      })
+      .catch(() => {});
     setIsEditStudentModalOpen(true);
   };
 
@@ -326,17 +339,33 @@ export default function StudentProfileScreen() {
       username: student.username,
       mobile_number: student.mobile_number,
       email: student.email,
+      password: '',
       district: student.district || 'Godda',
       school_name: student.school_name || '',
       assign_course_id: '',
     });
-    academicService.getCourses().then((c) => setAdminCoursesList(c || [])).catch(() => {});
+    academicService
+      .getCourses()
+      .then((c) => {
+        setAdminCoursesList(c || []);
+        if (c && c.length > 0) {
+          setEditStudentForm((prev) => ({
+            ...prev,
+            assign_course_id: prev.assign_course_id || c[0].id,
+          }));
+        }
+      })
+      .catch(() => {});
     setIsEditStudentModalOpen(true);
   };
 
   const handleUpdateStudent = async () => {
     if (!editStudentForm.full_name.trim()) {
       Alert.alert('Required', 'Please enter student full name');
+      return;
+    }
+    if (!editingStudent && !editStudentForm.assign_course_id && adminCoursesList.length > 0) {
+      Alert.alert('Course Required', 'Please select a Course to assign to the student.');
       return;
     }
     try {
@@ -357,6 +386,7 @@ export default function StudentProfileScreen() {
             district: editStudentForm.district.trim(),
             school_name: editStudentForm.school_name.trim(),
             assign_course_id: editStudentForm.assign_course_id || undefined,
+            password: editStudentForm.password.trim() || undefined,
           });
       if (editingStudent && editStudentForm.assign_course_id) {
         await supabase.from('enrollments').upsert(
@@ -373,7 +403,7 @@ export default function StudentProfileScreen() {
       const cleanUser =
         (editStudentForm.username || '').trim().toLowerCase() || `student_${cleanPhone.slice(-6)}`;
       const loginEmail = (editStudentForm.email || `${cleanUser}@icconline.in`).trim();
-      const defaultPwd = `Icc@${cleanPhone.slice(-6)}`;
+      const defaultPwd = editStudentForm.password.trim() || `Icc@${cleanPhone.slice(-6)}`;
       setStudents(updatedList);
       setIsEditStudentModalOpen(false);
       setEditingStudent(null);
@@ -383,7 +413,7 @@ export default function StudentProfileScreen() {
           ? editStudentForm.assign_course_id
             ? 'Student updated & course unlocked immediately!'
             : 'Student profile updated in cloud database!'
-          : `Student added!\n• Login Email: ${loginEmail}\n• Mobile OTP: ${cleanPhone}\n• Default Password: ${defaultPwd}${editStudentForm.assign_course_id ? '\n• Course unlocked!' : ''}`
+          : `Student added & notified via Email + WhatsApp!\n• Login Email: ${loginEmail}\n• Password: ${defaultPwd}${editStudentForm.assign_course_id ? '\n• Course unlocked!' : ''}`
       );
     } catch (e: any) {
       Alert.alert('Database Error', e?.message || 'Failed to save student');
@@ -2008,6 +2038,22 @@ export default function StudentProfileScreen() {
                 />
               </View>
 
+              {!editingStudent && (
+                <View>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text, marginBottom: 4 }}>
+                    Login Password (optional, auto-generated if blank)
+                  </Text>
+                  <TextInput
+                    style={[styles.searchInput, { color: theme.text, backgroundColor: theme.inputBg, borderColor: theme.inputBorder, borderWidth: 1 }]}
+                    placeholderTextColor={theme.textMuted}
+                    placeholder="e.g. Student@123 (min 6 chars)"
+                    autoCapitalize="none"
+                    value={editStudentForm.password}
+                    onChangeText={(t) => setEditStudentForm({ ...editStudentForm, password: t })}
+                  />
+                </View>
+              )}
+
               <View>
                 <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text, marginBottom: 4 }}>District / Location</Text>
                 <TextInput
@@ -2033,22 +2079,9 @@ export default function StudentProfileScreen() {
               {adminCoursesList.length > 0 && (
                 <View>
                   <Text style={{ fontSize: 12, fontWeight: '700', color: theme.text, marginBottom: 6 }}>
-                    Assign Course Immediately (Optional)
+                    Assign Course Immediately *
                   </Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                    <TouchableOpacity
-                      onPress={() => setEditStudentForm({ ...editStudentForm, assign_course_id: '' })}
-                      style={{
-                        paddingHorizontal: 12,
-                        paddingVertical: 7,
-                        borderRadius: 999,
-                        backgroundColor: !editStudentForm.assign_course_id ? '#2563EB' : isDark ? '#18181B' : '#F1F5F9',
-                      }}
-                    >
-                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: !editStudentForm.assign_course_id ? '#FFFFFF' : theme.textSecondary }}>
-                        None
-                      </Text>
-                    </TouchableOpacity>
                     {adminCoursesList.map((c) => {
                       const active = editStudentForm.assign_course_id === c.id;
                       return (

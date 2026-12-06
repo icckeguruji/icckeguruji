@@ -2512,7 +2512,7 @@ class AcademicRepository {
     );
   }
 
-  async addStudent(data: Partial<UserProfile> & { assign_course_id?: string }): Promise<UserProfile[]> {
+  async addStudent(data: Partial<UserProfile> & { assign_course_id?: string; password?: string }): Promise<UserProfile[]> {
     await this.ensureLoaded();
     let studentId = data.id && isValidUUID(data.id) ? data.id : generateUUID();
     const cleanPhone = (data.mobile_number || '').replace(/\D/g, '').slice(-10) || '9999999999';
@@ -2520,6 +2520,7 @@ class AcademicRepository {
       (data.username || '').trim().toLowerCase() ||
       `student_${cleanPhone.slice(-6)}`;
     const resolvedEmail = (data.email || `${cleanUser}@icconline.in`).trim();
+    const finalPassword = (data.password || '').trim() || `Icc@${cleanPhone.slice(-6)}`;
 
     if (isSupabaseConfigured && (!data.id || !isValidUUID(data.id))) {
       try {
@@ -2531,7 +2532,7 @@ class AcademicRepository {
           },
           body: JSON.stringify({
             email: resolvedEmail,
-            password: `Icc@${cleanPhone.slice(-6)}`,
+            password: finalPassword,
             data: { full_name: (data.full_name || 'New Student').trim(), username: cleanUser },
           }),
         });
@@ -2586,6 +2587,29 @@ class AcademicRepository {
             { onConflict: 'user_id,course_id' }
           );
         } catch {}
+      }
+
+      // Send Welcome Email + WhatsApp from Admin's connected accounts
+      if (resolvedEmail.includes('@') && !resolvedEmail.endsWith('@icconline.in')) {
+        fetch('https://icconline.vercel.app/api/email/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            to: resolvedEmail,
+            subject: '🎓 Welcome to IDEAL COACHING CENTRE — Account Created!',
+            body: `Dear ${newStudent.full_name},\n\nYour student account has been created at IDEAL COACHING CENTRE (Director: BADE SIR).\n\nLogin Email: ${resolvedEmail}\nPassword: ${finalPassword}\n\nYou can also reset password anytime via Email OTP.`,
+          }),
+        }).catch(() => {});
+      }
+      if (cleanPhone && cleanPhone !== '9999999999') {
+        fetch('https://icconline.vercel.app/api/whatsapp/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-icc-admin-email': 'icckeguruji@gmail.com' },
+          body: JSON.stringify({
+            phone: cleanPhone,
+            message: `🎓 *IDEAL COACHING CENTRE (BADE SIR)*\n\nNamaste ${newStudent.full_name}, aapka student account ban gaya hai!\n\n📧 *Login Email:* ${resolvedEmail}\n🔑 *Password:* ${finalPassword}\n\nApp mein Email + Password (ya Email OTP) se login karein.`,
+          }),
+        }).catch(() => {});
       }
     }
 

@@ -564,7 +564,7 @@ export const AdminApi = {
     return filtered;
   },
 
-  createStudent: async (studentData: Partial<UserProfile>) => {
+  createStudent: async (studentData: Partial<UserProfile> & { password?: string }) => {
     localStudents = getPersistentState(STORAGE_KEYS.STUDENTS, localStudents);
     const makeUuid = () =>
       'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -586,6 +586,11 @@ export const AdminApi = {
     if (studentData.class_id && isValidUUID(studentData.class_id)) {
       payload.class_id = studentData.class_id;
     }
+    const finalPassword = (studentData.password || '').trim() || `Icc@${(payload.mobile_number || '123456').slice(-6)}`;
+    const signUpEmail =
+      payload.email && payload.email.includes('@') && payload.email !== 'student@example.com'
+        ? payload.email
+        : `${payload.username}@iccstudent.local`;
 
     if (isSupabaseConfigured) {
       try {
@@ -595,13 +600,9 @@ export const AdminApi = {
             const ephemeral = createClient(LIVE_SUPABASE_URL, LIVE_SUPABASE_ANON_KEY, {
               auth: { persistSession: false, autoRefreshToken: false },
             });
-            const signUpEmail =
-              payload.email && payload.email.includes('@') && payload.email !== 'student@example.com'
-                ? payload.email
-                : `${payload.username}@iccstudent.local`;
             const { data: authData } = await ephemeral.auth.signUp({
               email: signUpEmail,
-              password: `Icc@${(payload.mobile_number || '123456').slice(-6)}`,
+              password: finalPassword,
               options: { data: { full_name: payload.full_name, username: payload.username } },
             });
             if (authData?.user?.id) {
@@ -614,7 +615,7 @@ export const AdminApi = {
         if (!error && data) {
           localStudents = [data as UserProfile, ...localStudents];
           savePersistentState(STORAGE_KEYS.STUDENTS, localStudents);
-          // ✅ Email notifications: student + admin
+          // ✅ Email + WhatsApp notifications to student & admin
           try {
             if (payload.email && payload.email.includes('@') && payload.email !== 'student@example.com') {
               fetch('/api/email/send', {
@@ -623,7 +624,17 @@ export const AdminApi = {
                 body: JSON.stringify({
                   to: payload.email,
                   subject: `🎓 Welcome to IDEAL COACHING CENTRE — Account Created!`,
-                  body: `Dear ${payload.full_name},\n\nYour student account has been created at IDEAL COACHING CENTRE (Director: BADE SIR).\nUsername: ${payload.username}\nBoard: ${payload.board_code}\n\nDownload the ICC Student App to access live classes, recorded lectures & handwritten PDF notes!`,
+                  body: `Dear ${payload.full_name},\n\nYour student account has been created at IDEAL COACHING CENTRE (Director: BADE SIR).\n\nLogin Email: ${signUpEmail}\nPassword: ${finalPassword}\nBoard: ${payload.board_code}\n\nYou can also log in or reset password anytime using Email OTP on your registered email.`,
+                }),
+              }).catch(() => {});
+            }
+            if (payload.mobile_number && payload.mobile_number !== '9999999999') {
+              fetch('/api/whatsapp/send', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'x-icc-admin-email': 'icckeguruji@gmail.com' },
+                body: JSON.stringify({
+                  phone: payload.mobile_number,
+                  message: `🎓 *IDEAL COACHING CENTRE (BADE SIR)*\n\nNamaste ${payload.full_name}, aapka student account ban gaya hai!\n\n📧 *Login Email:* ${signUpEmail}\n🔑 *Password:* ${finalPassword}\n\nApp download karein aur Email + Password (ya Email OTP) se login karein.`,
                 }),
               }).catch(() => {});
             }
