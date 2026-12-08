@@ -2577,12 +2577,17 @@ class AcademicRepository {
 
       if (data.assign_course_id && isValidUUID(data.assign_course_id)) {
         try {
-          await supabase.from('enrollments').upsert({
-            student_id: studentId,
-            course_id: data.assign_course_id,
-            status: 'active',
-            enrolled_at: new Date().toISOString(),
-          });
+          const { error: enrErr } = await supabase.from('enrollments').upsert(
+            {
+              student_id: studentId,
+              course_id: data.assign_course_id,
+              status: 'active',
+              enrolled_at: new Date().toISOString(),
+              valid_until: new Date(Date.now() + 730 * 86400_000).toISOString(),
+            },
+            { onConflict: 'student_id,course_id' }
+          );
+          if (enrErr) console.warn('enrollments upsert warning:', enrErr.message);
         } catch {}
       }
 

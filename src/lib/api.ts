@@ -2265,12 +2265,16 @@ export const AdminApi = {
           try {
             await supabase.from('profiles').update({ is_active: true }).eq('id', targetStudentId);
           } catch {}
-          await supabase.from('enrollments').upsert({
-            student_id: targetStudentId,
-            course_id: payment?.course_id,
-            status: 'active',
-            enrolled_at: new Date().toISOString(),
-          });
+          await supabase.from('enrollments').upsert(
+            {
+              student_id: targetStudentId,
+              course_id: payment?.course_id,
+              status: 'active',
+              enrolled_at: new Date().toISOString(),
+              valid_until: new Date(Date.now() + 730 * 86400_000).toISOString(),
+            },
+            { onConflict: 'student_id,course_id' }
+          );
         }
       } catch {}
     }

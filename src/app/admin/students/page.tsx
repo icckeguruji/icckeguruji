@@ -123,12 +123,17 @@ export default function StudentsPage() {
         is_active: true,
       });
       if (assignCourseId && created?.id) {
-        await supabase.from('enrollments').upsert({
-          student_id: created.id,
-          course_id: assignCourseId,
-          status: 'active',
-          enrolled_at: new Date().toISOString(),
-        });
+        const { error: enrErr } = await supabase.from('enrollments').upsert(
+          {
+            student_id: created.id,
+            course_id: assignCourseId,
+            status: 'active',
+            enrolled_at: new Date().toISOString(),
+            valid_until: new Date(Date.now() + 730 * 86400_000).toISOString(),
+          },
+          { onConflict: 'student_id,course_id' }
+        );
+        if (enrErr) console.warn('enrollments upsert warning:', enrErr.message);
       }
       const loginEmail =
         formData.email && formData.email.includes('@') && formData.email !== 'student@example.com'
@@ -182,12 +187,17 @@ export default function StudentsPage() {
         ...editFormData,
       });
       if (assignCourseId && editingStudent.id) {
-        await supabase.from('enrollments').upsert({
-          student_id: editingStudent.id,
-          course_id: assignCourseId,
-          status: 'active',
-          enrolled_at: new Date().toISOString(),
-        });
+        const { error: enrErr } = await supabase.from('enrollments').upsert(
+          {
+            student_id: editingStudent.id,
+            course_id: assignCourseId,
+            status: 'active',
+            enrolled_at: new Date().toISOString(),
+            valid_until: new Date(Date.now() + 730 * 86400_000).toISOString(),
+          },
+          { onConflict: 'student_id,course_id' }
+        );
+        if (enrErr) console.warn('enrollments upsert warning:', enrErr.message);
       }
 
       if (updated) {
