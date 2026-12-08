@@ -123,15 +123,12 @@ export default function StudentsPage() {
         is_active: true,
       });
       if (assignCourseId && created?.id) {
-        await supabase.from('enrollments').upsert(
-          {
-            user_id: created.id,
-            course_id: assignCourseId,
-            status: 'approved',
-            enrolled_at: new Date().toISOString(),
-          },
-          { onConflict: 'user_id,course_id' }
-        );
+        await supabase.from('enrollments').upsert({
+          student_id: created.id,
+          course_id: assignCourseId,
+          status: 'active',
+          enrolled_at: new Date().toISOString(),
+        });
       }
       const loginEmail =
         formData.email && formData.email.includes('@') && formData.email !== 'student@example.com'
@@ -185,15 +182,12 @@ export default function StudentsPage() {
         ...editFormData,
       });
       if (assignCourseId && editingStudent.id) {
-        await supabase.from('enrollments').upsert(
-          {
-            user_id: editingStudent.id,
-            course_id: assignCourseId,
-            status: 'approved',
-            enrolled_at: new Date().toISOString(),
-          },
-          { onConflict: 'user_id,course_id' }
-        );
+        await supabase.from('enrollments').upsert({
+          student_id: editingStudent.id,
+          course_id: assignCourseId,
+          status: 'active',
+          enrolled_at: new Date().toISOString(),
+        });
       }
 
       if (updated) {

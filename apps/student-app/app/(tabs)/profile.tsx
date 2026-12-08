@@ -389,15 +389,12 @@ export default function StudentProfileScreen() {
             password: editStudentForm.password.trim() || undefined,
           });
       if (editingStudent && editStudentForm.assign_course_id) {
-        await supabase.from('enrollments').upsert(
-          {
-            user_id: editingStudent.id,
-            course_id: editStudentForm.assign_course_id,
-            status: 'approved',
-            enrolled_at: new Date().toISOString(),
-          },
-          { onConflict: 'user_id,course_id' }
-        );
+        await supabase.from('enrollments').upsert({
+          student_id: editingStudent.id,
+          course_id: editStudentForm.assign_course_id,
+          status: 'active',
+          enrolled_at: new Date().toISOString(),
+        });
       }
       const cleanPhone = (editStudentForm.mobile_number || '').replace(/\D/g, '').slice(-10) || '9999999999';
       const cleanUser =
