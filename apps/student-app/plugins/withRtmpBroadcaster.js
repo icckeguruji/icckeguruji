@@ -39,7 +39,7 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
   private var surfaceReady: Boolean = false
   private var hasStartedOnce: Boolean = false
   private var currentZoom: Float = 1.0f
-  private var currentVideoBitrate: Int = 2200 * 1024
+  private var currentVideoBitrate: Int = 2500 * 1024
   private var prevRingerMode: Int = AudioManager.RINGER_MODE_NORMAL
   private var alertsSilenced: Boolean = false
   private var lastDisplayRotation: Int = -1
@@ -175,7 +175,7 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
       if (method != null) {
         val enumClass = method.parameterTypes[0]
         val fillConst = enumClass.enumConstants?.firstOrNull {
-          it.toString().equals("Fill", ignoreCase = true)
+          it.toString().equals("Adjust", ignoreCase = true)
         }
         if (fillConst != null) {
           method.invoke(openGlView, fillConst)
@@ -311,11 +311,11 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
           rtmpCamera.prepareAudio()
         }
       }
-      // Optimal lag-free 720p30 HD @ 2.2Mbps (2s keyframe) — crisp board clarity without 4G/5G stutter
-      currentVideoBitrate = 2200 * 1024
+      // Steady 720p30 HD @ 2.5Mbps (2s keyframe) — crisp board clarity without downward bitrate spiral
+      currentVideoBitrate = 2500 * 1024
       val videoOk =
         (try { rtmpCamera.prepareVideo(1280, 720, 30, currentVideoBitrate, 2, rotation) } catch (_: Exception) { false }) ||
-        (try { rtmpCamera.prepareVideo(1280, 720, 30, 1800 * 1024, rotation) } catch (_: Exception) { false }) ||
+        (try { rtmpCamera.prepareVideo(1280, 720, 30, 2000 * 1024, rotation) } catch (_: Exception) { false }) ||
         rtmpCamera.prepareVideo()
       if (audioOk && videoOk) {
         try { if (!rtmpCamera.isAutoFocusEnabled) rtmpCamera.enableAutoFocus() } catch (_: Exception) {}
@@ -406,15 +406,7 @@ class IccRtmpBroadcasterView(context: Context) : FrameLayout(context), ConnectCh
   }
 
   override fun onNewBitrateRtmp(bitrate: Long) {
-    if (!rtmpCamera.isStreaming || bitrate <= 0L) return
-    try {
-      // Adaptive bitrate: smoothly scale between 900kbps and 2.5Mbps to prevent freeze/lag on variable mobile data
-      val target = (bitrate.toDouble() * 0.85).toInt().coerceIn(900 * 1024, 2500 * 1024)
-      if (kotlin.math.abs(target - currentVideoBitrate) > 300 * 1024) {
-        currentVideoBitrate = target
-        rtmpCamera.setVideoBitrateOnFly(target)
-      }
-    } catch (_: Exception) {}
+    // Keep steady configured 720p HD bitrate; do not recursively scale down 0.85x
   }
 
   override fun onDisconnectRtmp() {

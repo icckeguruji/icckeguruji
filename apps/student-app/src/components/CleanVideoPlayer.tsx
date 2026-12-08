@@ -245,6 +245,7 @@ export function CleanVideoPlayer({
         await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
       } catch {}
     }
+    setVideoZoom(1.0);
     setIsFullscreen(true);
     setShowOverlay(true);
   };
@@ -257,6 +258,7 @@ export function CleanVideoPlayer({
         await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
       } catch {}
     }
+    setVideoZoom(1.0);
     setIsFullscreen(false);
     if (Platform.OS !== 'web' && webViewRef.current && currentTime > 0) {
       const resumeAt = Math.floor(currentTime);
@@ -346,6 +348,7 @@ export function CleanVideoPlayer({
           disablekb: 1,
           playsinline: 1,
           showinfo: 0,
+          cc_load_policy: 0,
           origin: 'https://www.youtube-nocookie.com'
         },
         events: {

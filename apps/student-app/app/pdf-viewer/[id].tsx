@@ -16,6 +16,7 @@ import * as FileSystem from 'expo-file-system';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as ScreenCapture from 'expo-screen-capture';
 import * as ScreenOrientation from 'expo-screen-orientation';
+import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuthStore } from '../../src/store/useAuthStore';
 import { StudyMaterial } from '@icc/shared-types';
@@ -373,86 +374,96 @@ export default function SecurePdfViewerScreen() {
       }
     >
       <View style={[styles.rootContainer, { backgroundColor: pageBg }]}>
-        {/* Top App Bar */}
+        <StatusBar hidden />
+        {/* Floating Minimal Full-Screen Controls (Portrait & Landscape) */}
         <View
-          style={[
-            styles.topNav,
-            {
-              backgroundColor: isDark ? '#0A0A0A' : '#FFFFFF',
-              borderBottomColor: cardBorder,
-            },
-          ]}
+          style={{
+            position: 'absolute',
+            top: Platform.OS === 'ios' ? 44 : 14,
+            left: 12,
+            right: 12,
+            zIndex: 50,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            pointerEvents: 'box-none',
+          }}
         >
           <TouchableOpacity
-            style={[styles.navIconBtn, { backgroundColor: isDark ? '#18181B' : '#F1F5F9' }]}
+            style={[
+              styles.navIconBtn,
+              {
+                backgroundColor: 'rgba(15, 23, 42, 0.72)',
+                borderWidth: 1,
+                borderColor: 'rgba(255,255,255,0.2)',
+              },
+            ]}
             onPress={() => router.back()}
-            activeOpacity={0.7}
+            activeOpacity={0.75}
             accessibilityLabel="Go back"
           >
-            <ArrowLeft size={18} color={isDark ? '#FFFFFF' : '#0F172A'} />
+            <ArrowLeft size={18} color="#FFFFFF" />
           </TouchableOpacity>
 
-          <View style={styles.navTitleBox}>
-            <Text
-              style={[styles.navTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}
-              numberOfLines={1}
-            >
-              {matTitle}
-            </Text>
-            <Text style={[styles.navSub, { color: textMuted }]}>
-              {matType} • DRM Protected
-            </Text>
-          </View>
-
-          <View style={styles.navRightActions}>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
             {isRemotePdf && (
               <TouchableOpacity
-                style={[styles.navIconBtn, { backgroundColor: isDark ? '#18181B' : '#F1F5F9' }]}
+                style={[
+                  styles.navIconBtn,
+                  {
+                    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+                    borderWidth: 1,
+                    borderColor: 'rgba(255,255,255,0.2)',
+                  },
+                ]}
                 onPress={() => {
                   setWebError(null);
                   setWebLoading(true);
                   setReloadNonce((n) => n + 1);
                 }}
-                activeOpacity={0.7}
+                activeOpacity={0.75}
                 accessibilityLabel="Reload PDF"
               >
-                <RefreshCw size={16} color={isDark ? '#FFFFFF' : '#0F172A'} />
+                <RefreshCw size={16} color="#FFFFFF" />
               </TouchableOpacity>
             )}
 
             <TouchableOpacity
               style={[
                 styles.navIconBtn,
-                { backgroundColor: isLandscape ? '#2563EB' : isDark ? '#18181B' : '#F1F5F9' },
+                {
+                  backgroundColor: isLandscape ? '#2563EB' : 'rgba(15, 23, 42, 0.72)',
+                  borderWidth: 1,
+                  borderColor: 'rgba(255,255,255,0.2)',
+                },
               ]}
               onPress={toggleOrientation}
-              activeOpacity={0.7}
+              activeOpacity={0.75}
               accessibilityLabel="Toggle Landscape or Portrait"
             >
-              <RotateCw size={16} color={isLandscape ? '#FFFFFF' : isDark ? '#FFFFFF' : '#0F172A'} />
+              <RotateCw size={16} color="#FFFFFF" />
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.navIconBtn, { backgroundColor: isDark ? '#18181B' : '#F1F5F9' }]}
+              style={[
+                styles.navIconBtn,
+                {
+                  backgroundColor: 'rgba(15, 23, 42, 0.72)',
+                  borderWidth: 1,
+                  borderColor: 'rgba(255,255,255,0.2)',
+                },
+              ]}
               onPress={() => setReaderDarkMode((prev) => !prev)}
-              activeOpacity={0.7}
+              activeOpacity={0.75}
               accessibilityLabel="Toggle reader theme"
             >
               {isDark ? (
                 <Sun size={16} color="#FBBF24" />
               ) : (
-                <Moon size={16} color="#64748B" />
+                <Moon size={16} color="#FFFFFF" />
               )}
             </TouchableOpacity>
           </View>
-        </View>
-
-        {/* Security Alert Banner */}
-        <View style={[styles.securityBanner, { backgroundColor: isDark ? '#141416' : '#FEF3C7' }]}>
-          <Shield size={13} color={isDark ? '#F59E0B' : '#B45309'} />
-          <Text style={[styles.securityBannerText, { color: isDark ? '#FBBF24' : '#92400E' }]}>
-            DRM Protected • Screenshot & Recording Disabled • Watermarked
-          </Text>
         </View>
 
         {/* Main PDF Content Area */}

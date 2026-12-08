@@ -31,6 +31,10 @@ export default function LoginScreen() {
   const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [otpMode, setOtpMode] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [otpNotice, setOtpNotice] = useState('');
 
   const defaultAdminUser: UserProfile = {
     id: 'adm00000-0000-0000-0000-000000000001',
@@ -194,6 +198,14 @@ export default function LoginScreen() {
             email: emailToUse,
             password: trimmedPw,
           });
+          if (error) {
+            const msg = error.message || '';
+            if (msg.toLowerCase().includes('email not confirmed')) {
+              setErrorMsg('Email not confirmed yet. Tap "Login with Email OTP" below to sign in instantly!');
+              setLoading(false);
+              return;
+            }
+          }
           if (!error && data?.user) {
             loggedIn = true;
             // Fetch profile
@@ -241,10 +253,83 @@ export default function LoginScreen() {
         setUser(authenticatedProfile);
         router.replace('/(tabs)');
       } else {
-        setErrorMsg('Invalid login credentials. Please check your phone / email and password.');
+        setErrorMsg('Invalid login credentials. Check your Email/Password or use "Login with Email OTP" below.');
       }
     } catch (err: any) {
       setErrorMsg(err.message || 'Login failed. Please check your credentials.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSendEmailOtp = async () => {
+    const cleanId = identifier.trim();
+    if (!cleanId) {
+      setErrorMsg('Please enter your Email, Mobile Number, or Username first.');
+      return;
+    }
+    setErrorMsg('');
+    setOtpNotice('');
+    setLoading(true);
+    try {
+      const res = await fetch('https://icconline.vercel.app/api/auth/otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'send', identifier: cleanId, type: 'student_login' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Could not send Email OTP.');
+      }
+      setOtpSent(true);
+      setOtpNotice(`6-digit OTP sent to ${data.email}`);
+    } catch (e: any) {
+      setErrorMsg(e?.message || 'Failed to send Email OTP.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyEmailOtp = async () => {
+    const cleanId = identifier.trim();
+    if (!cleanId || otpCode.trim().length !== 6) {
+      setErrorMsg('Please enter the 6-digit OTP sent to your email.');
+      return;
+    }
+    setErrorMsg('');
+    setLoading(true);
+    try {
+      const res = await fetch('https://icconline.vercel.app/api/auth/otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'verify', identifier: cleanId, otp: otpCode.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Invalid or expired OTP.');
+      }
+      let prof = data.profile as UserProfile | null;
+      if (!prof && data.email) {
+        const { data: pRow } = await supabase
+          .from('profiles')
+          .select('*')
+          .ilike('email', data.email)
+          .limit(1)
+          .maybeSingle();
+        if (pRow) prof = pRow as UserProfile;
+      }
+      if (!prof) {
+        throw new Error('No student profile found for this email.');
+      }
+      if (Platform.OS !== 'web') {
+        await SecureStore.setItemAsync('icc_remember_me', 'true');
+      } else if (typeof window !== 'undefined') {
+        localStorage.setItem('icc_remember_me', 'true');
+      }
+      setUser(prof);
+      router.replace('/(tabs)');
+    } catch (e: any) {
+      setErrorMsg(e?.message || 'OTP verification failed.');
     } finally {
       setLoading(false);
     }
@@ -296,65 +381,132 @@ export default function LoginScreen() {
                 autoCorrect={false}
               />
 
-              <Text style={styles.label}>
-                Password
-              </Text>
-              <View style={styles.passwordWrapper}>
-                <TextInput
-                  style={[styles.input, { flex: 1, marginBottom: 0 }]}
-                  value={password}
-                  onChangeText={setPassword}
-                  placeholder="Enter your password"
-                  placeholderTextColor="#94A3B8"
-                  secureTextEntry={!showPassword}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-                <TouchableOpacity
-                  style={styles.eyeBtn}
-                  onPress={() => setShowPassword(!showPassword)}
-                >
-                  {showPassword ? (
-                    <EyeOff size={18} color="#64748B" />
-                  ) : (
-                    <Eye size={18} color="#64748B" />
-                  )}
-                </TouchableOpacity>
-              </View>
-
-              {/* Remember Me & Forgot Password Row */}
-              <View style={styles.optionsRow}>
-                <TouchableOpacity
-                  style={styles.rememberMeRow}
-                  onPress={() => setRememberMe(!rememberMe)}
-                  activeOpacity={0.8}
-                >
-                  <View style={[styles.checkbox, rememberMe && styles.checkboxChecked]}>
-                    {rememberMe && <Check size={13} color="#FFFFFF" strokeWidth={3} />}
-                  </View>
-                  <Text style={styles.rememberMeText}>Remember Me</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  onPress={() => router.push('/(auth)/forgot-password')}
-                >
-                  <Text style={styles.forgotLink}>
-                    Forgot Password?
+              {!otpMode ? (
+                <>
+                  <Text style={styles.label}>
+                    Password
                   </Text>
-                </TouchableOpacity>
-              </View>
+                  <View style={styles.passwordWrapper}>
+                    <TextInput
+                      style={[styles.input, { flex: 1, marginBottom: 0 }]}
+                      value={password}
+                      onChangeText={setPassword}
+                      placeholder="Enter your password"
+                      placeholderTextColor="#94A3B8"
+                      secureTextEntry={!showPassword}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                    <TouchableOpacity
+                      style={styles.eyeBtn}
+                      onPress={() => setShowPassword(!showPassword)}
+                    >
+                      {showPassword ? (
+                        <EyeOff size={18} color="#64748B" />
+                      ) : (
+                        <Eye size={18} color="#64748B" />
+                      )}
+                    </TouchableOpacity>
+                  </View>
 
-              <TouchableOpacity
-                style={[styles.submitBtn, loading && styles.submitBtnDisabled]}
-                onPress={handleLogin}
-                disabled={loading}
-              >
-                {loading ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <Text style={styles.submitBtnText}>Log In</Text>
-                )}
-              </TouchableOpacity>
+                  {/* Remember Me & Forgot Password Row */}
+                  <View style={styles.optionsRow}>
+                    <TouchableOpacity
+                      style={styles.rememberMeRow}
+                      onPress={() => setRememberMe(!rememberMe)}
+                      activeOpacity={0.8}
+                    >
+                      <View style={[styles.checkbox, rememberMe && styles.checkboxChecked]}>
+                        {rememberMe && <Check size={13} color="#FFFFFF" strokeWidth={3} />}
+                      </View>
+                      <Text style={styles.rememberMeText}>Remember Me</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      onPress={() => router.push('/(auth)/forgot-password')}
+                    >
+                      <Text style={styles.forgotLink}>
+                        Forgot Password?
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <TouchableOpacity
+                    style={[styles.submitBtn, loading && styles.submitBtnDisabled]}
+                    onPress={handleLogin}
+                    disabled={loading}
+                  >
+                    {loading ? (
+                      <ActivityIndicator color="#FFFFFF" size="small" />
+                    ) : (
+                      <Text style={styles.submitBtnText}>Log In</Text>
+                    )}
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => {
+                      setOtpMode(true);
+                      setErrorMsg('');
+                    }}
+                    style={{ marginTop: 14, alignItems: 'center', paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: '#CBD5E1' }}
+                  >
+                    <Text style={{ color: '#1E40AF', fontWeight: '700', fontSize: 13 }}>
+                      Login with Email OTP (No Password Needed)
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              ) : (
+                <>
+                  {otpNotice ? (
+                    <Text style={{ color: '#059669', fontSize: 12.5, fontWeight: '700', marginBottom: 10 }}>
+                      {otpNotice}
+                    </Text>
+                  ) : null}
+
+                  {otpSent && (
+                    <>
+                      <Text style={styles.label}>6-Digit Email OTP</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={otpCode}
+                        onChangeText={setOtpCode}
+                        placeholder="Enter 6-digit OTP"
+                        placeholderTextColor="#94A3B8"
+                        keyboardType="number-pad"
+                        maxLength={6}
+                      />
+                    </>
+                  )}
+
+                  <TouchableOpacity
+                    style={[styles.submitBtn, loading && styles.submitBtnDisabled]}
+                    onPress={otpSent ? handleVerifyEmailOtp : handleSendEmailOtp}
+                    disabled={loading}
+                  >
+                    {loading ? (
+                      <ActivityIndicator color="#FFFFFF" size="small" />
+                    ) : (
+                      <Text style={styles.submitBtnText}>
+                        {otpSent ? 'Verify OTP & Log In' : 'Send Email OTP'}
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => {
+                      setOtpMode(false);
+                      setOtpSent(false);
+                      setOtpCode('');
+                      setErrorMsg('');
+                    }}
+                    style={{ marginTop: 12, alignItems: 'center' }}
+                  >
+                    <Text style={{ color: '#64748B', fontWeight: '700', fontSize: 12.5 }}>
+                      Back to Password Login
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              )}
             </View>
           </View>
 

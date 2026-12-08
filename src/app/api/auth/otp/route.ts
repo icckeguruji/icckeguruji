@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { randomInt } from 'crypto';
+import { createClient } from '@supabase/supabase-js';
+import { LIVE_SUPABASE_URL, LIVE_SUPABASE_ANON_KEY } from '@/lib/supabase';
 
 /**
  * IDEAL COACHING CENTRE — HARDENED OTP ENGINE
@@ -35,19 +37,49 @@ export async function POST(req: NextRequest) {
 
     // Resolve target email
     let targetEmail = (email || '').trim().toLowerCase();
+    let matchedProfile: any = null;
+    const sb = createClient(LIVE_SUPABASE_URL, LIVE_SUPABASE_ANON_KEY, {
+      auth: { persistSession: false },
+    });
+
     if (!targetEmail && identifier) {
       const cleanId = String(identifier).trim().toLowerCase();
-      const digits = cleanId.replace(/\D/g, '');
-      if (digits.endsWith('9771350910') || cleanId === 'admin' || cleanId === 'badesir' || cleanId === 'bade sir') {
+      const digits = cleanId.replace(/\D/g, '').slice(-10);
+      if (digits === '9771350910' || cleanId === 'admin' || cleanId === 'badesir' || cleanId === 'bade sir') {
         targetEmail = 'icckeguruji@gmail.com';
       } else if (cleanId.includes('@')) {
         targetEmail = cleanId;
+      } else {
+        try {
+          const { data: prof } = await sb
+            .from('profiles')
+            .select('*')
+            .or(`mobile_number.eq.${digits || cleanId},username.eq.${cleanId}`)
+            .limit(1)
+            .maybeSingle();
+          if (prof?.email) {
+            targetEmail = String(prof.email).trim().toLowerCase();
+            matchedProfile = prof;
+          }
+        } catch {}
       }
+    }
+
+    if (targetEmail && targetEmail.includes('@') && !matchedProfile) {
+      try {
+        const { data: prof } = await sb
+          .from('profiles')
+          .select('*')
+          .ilike('email', targetEmail)
+          .limit(1)
+          .maybeSingle();
+        if (prof) matchedProfile = prof;
+      } catch {}
     }
 
     if (!targetEmail || !targetEmail.includes('@')) {
       return NextResponse.json(
-        { success: false, error: 'कृपया वैध ईमेल पता या पंजीकृत मोबाइल नंबर दर्ज करें।' },
+        { success: false, error: 'कृपया वैध ईमेल पता या पंजीकृत मोबाइल नंबर/यूज़रनेम दर्ज करें।' },
         { status: 400 }
       );
     }
@@ -190,6 +222,7 @@ export async function POST(req: NextRequest) {
         success: true,
         message: 'ओटीपी सफलतापूर्वक सत्यापित हुआ।',
         email: targetEmail,
+        profile: matchedProfile,
       });
     }
 
