@@ -615,6 +615,12 @@ export const AdminApi = {
         if (!error && data) {
           localStudents = [data as UserProfile, ...localStudents];
           savePersistentState(STORAGE_KEYS.STUDENTS, localStudents);
+          // Persist credential hash so password login works even if Supabase Auth signup rate-limits
+          fetch('/api/auth/student-login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-icc-admin-email': 'icckeguruji@gmail.com' },
+            body: JSON.stringify({ action: 'set', studentId: data.id, password: finalPassword }),
+          }).catch(() => {});
           // ✅ Email + WhatsApp notifications to student & admin
           try {
             if (payload.email && payload.email.includes('@') && payload.email !== 'student@example.com') {

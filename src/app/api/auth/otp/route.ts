@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { randomInt } from 'crypto';
+import { createHash, randomInt } from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 import { LIVE_SUPABASE_URL, LIVE_SUPABASE_ANON_KEY } from '@/lib/supabase';
+
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
+export const revalidate = 0;
 
 /**
  * IDEAL COACHING CENTRE — HARDENED OTP ENGINE
@@ -19,6 +23,51 @@ interface OtpRecord {
 }
 
 const otpCache = new Map<string, OtpRecord>();
+
+function otpRowId(email: string): string {
+  const hex = createHash('sha256').update(`icc_otp_${email}`).digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-b${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+async function getOtpRecord(sb: any, email: string): Promise<OtpRecord | null> {
+  const mem = otpCache.get(email);
+  if (mem) return mem;
+  try {
+    const { data } = await sb.from('notifications').select('message').eq('id', otpRowId(email)).maybeSingle();
+    if (data?.message) {
+      const parsed = JSON.parse(data.message) as OtpRecord;
+      otpCache.set(email, parsed);
+      return parsed;
+    }
+  } catch {}
+  return null;
+}
+
+async function saveOtpRecord(sb: any, email: string, rec: OtpRecord): Promise<void> {
+  otpCache.set(email, rec);
+  try {
+    await sb.from('notifications').upsert(
+      {
+        id: otpRowId(email),
+        user_id: null,
+        title: '__otp_record__',
+        message: JSON.stringify(rec),
+        type: '__otp_record__',
+        target_board: '__SYSTEM__',
+        target_class: '__SYSTEM__',
+        is_read: true,
+      },
+      { onConflict: 'id' }
+    );
+  } catch {}
+}
+
+async function deleteOtpRecord(sb: any, email: string): Promise<void> {
+  otpCache.delete(email);
+  try {
+    await sb.from('notifications').delete().eq('id', otpRowId(email));
+  } catch {}
+}
 
 function cleanupExpired() {
   const now = Date.now();
@@ -40,6 +89,10 @@ export async function POST(req: NextRequest) {
     let matchedProfile: any = null;
     const sb = createClient(LIVE_SUPABASE_URL, LIVE_SUPABASE_ANON_KEY, {
       auth: { persistSession: false },
+      global: {
+        fetch: (input: RequestInfo | URL, init?: RequestInit) =>
+          fetch(input, { ...init, cache: 'no-store' }),
+      },
     });
 
     if (!targetEmail && identifier) {
@@ -86,7 +139,7 @@ export async function POST(req: NextRequest) {
 
     // 1. ACTION: SEND OTP
     if (action === 'send') {
-      const existing = otpCache.get(targetEmail);
+      const existing = await getOtpRecord(sb, targetEmail);
       if (existing && Date.now() - existing.lastSentAt < 30_000) {
         return NextResponse.json(
           { success: false, error: 'कृपया नया ओटीपी भेजने से पहले 30 सेकंड प्रतीक्षा करें।' },
@@ -98,7 +151,7 @@ export async function POST(req: NextRequest) {
       const generatedOtp = randomInt(100000, 1000000).toString();
       const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes validity
 
-      otpCache.set(targetEmail, {
+      await saveOtpRecord(sb, targetEmail, {
         email: targetEmail,
         otp: generatedOtp,
         expiresAt,
@@ -184,7 +237,7 @@ export async function POST(req: NextRequest) {
 
     // 2. ACTION: VERIFY OTP
     if (action === 'verify') {
-      const record = otpCache.get(targetEmail);
+      const record = await getOtpRecord(sb, targetEmail);
       if (!record) {
         return NextResponse.json(
           { success: false, error: 'ओटीपी एक्सपायर हो चुका है या अमान्य है। कृपया नया ओटीपी भेजें।' },
@@ -193,7 +246,7 @@ export async function POST(req: NextRequest) {
       }
 
       if (Date.now() > record.expiresAt) {
-        otpCache.delete(targetEmail);
+        await deleteOtpRecord(sb, targetEmail);
         return NextResponse.json(
           { success: false, error: 'ओटीपी की समय सीमा समाप्त (Expired) हो चुकी है। कृपया नया ओटीपी प्राप्त करें।' },
           { status: 400 }
@@ -201,7 +254,7 @@ export async function POST(req: NextRequest) {
       }
 
       if (record.attempts >= 5) {
-        otpCache.delete(targetEmail);
+        await deleteOtpRecord(sb, targetEmail);
         return NextResponse.json(
           { success: false, error: 'बहुत अधिक गलत प्रयास। सुरक्षा के लिए ओटीपी रद्द कर दिया गया है, कृपया नया ओटीपी भेजें।' },
           { status: 429 }
@@ -211,6 +264,7 @@ export async function POST(req: NextRequest) {
       const inputOtp = String(otp || '').trim();
       if (record.otp !== inputOtp) {
         record.attempts += 1;
+        await saveOtpRecord(sb, targetEmail, record);
         return NextResponse.json(
           { success: false, error: 'गलत ओटीपी (Incorrect OTP)। कृपया सही 6-अंकों का कोड दर्ज करें।' },
           { status: 400 }
@@ -218,6 +272,7 @@ export async function POST(req: NextRequest) {
       }
 
       record.verified = true;
+      await saveOtpRecord(sb, targetEmail, record);
       return NextResponse.json({
         success: true,
         message: 'ओटीपी सफलतापूर्वक सत्यापित हुआ।',
@@ -228,11 +283,11 @@ export async function POST(req: NextRequest) {
 
     // 3. ACTION: RESET PASSWORD
     if (action === 'reset_password') {
-      const record = otpCache.get(targetEmail);
+      const record = await getOtpRecord(sb, targetEmail);
       const inputOtp = String(otp || '').trim();
 
       if (!record || Date.now() > record.expiresAt) {
-        otpCache.delete(targetEmail);
+        await deleteOtpRecord(sb, targetEmail);
         return NextResponse.json(
           { success: false, error: 'अमान्य अथवा समाप्त ओटीपी। कृपया नया ओटीपी प्राप्त करें।' },
           { status: 400 }
@@ -240,7 +295,7 @@ export async function POST(req: NextRequest) {
       }
 
       if (record.attempts >= 5) {
-        otpCache.delete(targetEmail);
+        await deleteOtpRecord(sb, targetEmail);
         return NextResponse.json(
           { success: false, error: 'बहुत अधिक गलत प्रयास। कृपया नया ओटीपी प्राप्त करें।' },
           { status: 429 }
@@ -249,6 +304,7 @@ export async function POST(req: NextRequest) {
 
       if (record.otp !== inputOtp) {
         record.attempts += 1;
+        await saveOtpRecord(sb, targetEmail, record);
         return NextResponse.json(
           { success: false, error: 'गलत ओटीपी (Incorrect OTP)। कृपया सही 6-अंकों का कोड दर्ज करें।' },
           { status: 400 }
@@ -263,8 +319,27 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      if (matchedProfile?.id) {
+        const hex = createHash('sha256').update(`icc_pwd_${matchedProfile.id}`).digest('hex');
+        const credId = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+        const pwdHash = createHash('sha256').update(`${matchedProfile.id}:${trimmedNewPw}`).digest('hex');
+        await sb.from('notifications').upsert(
+          {
+            id: credId,
+            user_id: null,
+            title: '__student_pwd__',
+            message: JSON.stringify({ studentId: matchedProfile.id, pwdHash, updated_at: new Date().toISOString() }),
+            type: '__student_pwd__',
+            target_board: '__SYSTEM__',
+            target_class: '__SYSTEM__',
+            is_read: true,
+          },
+          { onConflict: 'id' }
+        );
+      }
+
       // Cleanup OTP
-      otpCache.delete(targetEmail);
+      await deleteOtpRecord(sb, targetEmail);
 
       return NextResponse.json({
         success: true,

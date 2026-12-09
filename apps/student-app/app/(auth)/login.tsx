@@ -242,6 +242,22 @@ export default function LoginScreen() {
         } catch {}
       }
 
+      // Fallback: Verify via server-side student credential store (works even when Supabase Auth signUp rate-limited)
+      if (!loggedIn) {
+        try {
+          const credRes = await fetch('https://icconline.vercel.app/api/auth/student-login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'verify', identifier: trimmedId, password: trimmedPw }),
+          });
+          const credData = await credRes.json();
+          if (credRes.ok && credData?.success && credData?.profile) {
+            loggedIn = true;
+            authenticatedProfile = credData.profile as UserProfile;
+          }
+        } catch {}
+      }
+
       if (loggedIn && authenticatedProfile) {
         // Persist Remember Me preference
         if (Platform.OS !== 'web') {

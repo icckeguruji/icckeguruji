@@ -2575,6 +2575,13 @@ class AcademicRepository {
         });
       } catch {}
 
+      // Persist credential hash so password login works even if Supabase Auth signup rate-limits
+      fetch('https://icconline.vercel.app/api/auth/student-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-icc-admin-email': 'icckeguruji@gmail.com' },
+        body: JSON.stringify({ action: 'set', studentId, password: finalPassword }),
+      }).catch(() => {});
+
       if (data.assign_course_id && isValidUUID(data.assign_course_id)) {
         try {
           const { error: enrErr } = await supabase.from('enrollments').upsert(
